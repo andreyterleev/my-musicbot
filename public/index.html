@@ -1,0 +1,57 @@
+import express from "express";
+import { Bot } from "grammy";
+import ytSearch from "yt-search";
+import { createRequire } from "module";
+
+const require = createRequire(import.meta.url);
+const ytdl = require("@distube/ytdl-core");
+
+// Вставь свой актуальный токен от @BotFather
+const BOT_TOKEN = process.env.BOT_TOKEN || "9087239488:AAFgxxGBQP8Z36eO8JG2sL2P2sdC_5HjVVQ";
+const PORT = 3000;
+
+const bot = new Bot(BOT_TOKEN);
+const app = express();
+
+// Раздаём папку public (наш Mini App)
+app.use(express.static("public"));
+
+// API поиска треков для Mini App
+app.get("/api/search", async (req, res) => {
+  try {
+    const q = req.query.q;
+    if (!q) return res.json([]);
+    const result = await ytSearch(q);
+    res.json(result.videos.slice(0, 10));
+  } catch (err) {
+    console.error("Ошибка поиска API:", err);
+    res.status(500).json({ error: "Search failed" });
+  }
+});
+
+// API потокового воспроизведения аудио
+app.get("/api/stream/:videoId", (req, res) => {
+  try {
+    const url = `https://youtube.com{req.params.videoId}`;
+    res.setHeader("Content-Type", "audio/mpeg");
+    ytdl(url, { filter: "audioonly", quality: "highestaudio" }).pipe(res);
+  } catch (err) {
+    console.error("Ошибка стриминга:", err);
+    res.status(500).end();
+  }
+});
+
+// Команда /start в обычном чате
+bot.command("start", async (ctx) => {
+  await ctx.reply(
+    "Привет! 🎧 Нажми на кнопку меню слева от поля ввода (Open), чтобы открыть музыкальный плеер!"
+  );
+});
+
+// Запускаем сервер и бота
+app.listen(PORT, () => {
+  console.log(`Веб-приложение запущено на порту ${PORT}`);
+});
+
+bot.start();
+console.log("Бот успешно запущен!");
