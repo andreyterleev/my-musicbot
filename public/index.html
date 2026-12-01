@@ -11,7 +11,7 @@
       color: #ffffff;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       padding: 16px;
-      padding-bottom: 130px;
+      padding-bottom: 140px;
       margin: 0;
     }
     h2 { margin-top: 0; color: #1DB954; font-size: 22px; }
@@ -43,11 +43,13 @@
     .track-author { font-size: 13px; color: #b3b3b3; margin-top: 4px; }
     .status-text { color: #b3b3b3; text-align: center; margin-top: 24px; font-size: 14px; }
     
-    /* Плеер YouTube легального размера (200x200), спрятанный за нижнюю панель */
+    /* Плеер YouTube внутри экрана с минимальной прозрачностью, чтобы браузер не блокировал звук */
     #yt-box {
-      position: fixed; bottom: 0; left: 0;
-      width: 200px; height: 200px;
-      z-index: -10; pointer-events: none;
+      position: fixed; bottom: 85px; right: 16px;
+      width: 120px; height: 68px;
+      border-radius: 8px; overflow: hidden;
+      opacity: 0.05; pointer-events: none;
+      z-index: 5;
     }
 
     /* Кастомный плеер в стиле Spotify */
@@ -81,7 +83,7 @@
 
   <div class="player">
     <div class="player-top">
-      <div id="nowPlaying">Выбери трек из списка</div>
+      <div id="nowPlaying">Загрузка аудиодвижка...</div>
       <button class="play-btn" id="playPauseBtn">▶</button>
     </div>
     <div class="progress-wrap">
@@ -96,9 +98,12 @@
       window.Telegram.WebApp.expand();
     }
 
-    // Безопасная загрузка официального скрипта YouTube API
+    // Точный URL с ://youtube.com без редиректов
     const tag = document.createElement("script");
-    tag.src = "https://youtube.com" + "/iframe_api";
+    tag.src = "https://" + "://youtube.com" + "/iframe_api";
+    tag.onerror = () => {
+      document.getElementById("nowPlaying").innerText = "❌ Нет доступа к YouTube (включи VPN)";
+    };
     document.head.appendChild(tag);
 
     let player = null;
@@ -108,17 +113,18 @@
 
     window.onYouTubeIframeAPIReady = function() {
       player = new YT.Player("ytPlayer", {
-        height: "200",
-        width: "200",
+        height: "68",
+        width: "120",
         playerVars: {
           autoplay: 1,
           controls: 0,
           playsinline: 1,
-          origin: window.location.origin
+          rel: 0
         },
         events: {
           onReady: () => {
             isReady = true;
+            document.getElementById("nowPlaying").innerText = "Выбери трек из списка";
             if (pendingVideoId) {
               player.loadVideoById(pendingVideoId);
               pendingVideoId = null;
@@ -129,13 +135,15 @@
             if (e.data === YT.PlayerState.PLAYING) {
               btn.innerText = "⏸";
               startProgress();
+            } else if (e.data === YT.PlayerState.BUFFERING) {
+              btn.innerText = "⏳";
             } else {
               btn.innerText = "▶";
               stopProgress();
             }
           },
           onError: (e) => {
-            document.getElementById("nowPlaying").innerText = "⚠️ Трек недоступен для встраивания (код " + e.data + ")";
+            document.getElementById("nowPlaying").innerText = "⚠️ Трек закрыт правообладателем (код " + e.data + ")";
           }
         }
       });
