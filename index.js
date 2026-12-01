@@ -123,7 +123,6 @@ function shuffleArray(arr) {
   }
   return copy;
 }
-
 app.get("/api/search", async (req, res) => {
   try {
     const query = req.query.q?.trim();
@@ -149,18 +148,24 @@ app.get("/api/home", async (req, res) => {
   }
 });
 
-// Авто-плейлисты для главной страницы: 1 хайп недели + 3 микса под настроение
 app.get("/api/mood-playlists", async (req, res) => {
   try {
     const seed = (req.query.seed || "").trim();
 
     const configs = [
       {
+        id: "tiktok_viral",
+        title: "📱 Тренды TikTok",
+        subtitle: "Вирусные звуки и хиты из коротких видео",
+        gradient: "linear-gradient(135deg, #00c6ff 0%, #fe0979 100%)",
+        query: "tiktok viral hits 2026 тренды тик ток музыка"
+      },
+      {
         id: "hype_week",
         title: "🔥 Хайп недели",
-        subtitle: "Главные новинки и тренды последних дней",
+        subtitle: "Главные новинки и чарты последних дней",
         gradient: "linear-gradient(135deg, #e13300 0%, #8b1a00 100%)",
-        query: "новинки музыки 2026 тренды тикток хиты недели"
+        query: "новинки музыки 2026 русские хиты недели"
       },
       {
         id: "mood_energy",
@@ -179,8 +184,8 @@ app.get("/api/mood-playlists", async (req, res) => {
       {
         id: "mood_vibe",
         title: seed ? `🎧 Микс: ${seed}` : "🎧 Микс дня",
-        subtitle: seed ? `Вайб на основе твоих вкусов` : "Свежие открытия под твоё настроение",
-        gradient: "linear-gradient(135deg, #d81b60 0%, #5c0a28 100%)",
+        subtitle: seed ? "Вайб на основе твоих вкусов" : "Свежие открытия под твоё настроение",
+        gradient: "linear-gradient(135deg, #f59e0b 0%, #78350f 100%)",
         query: seed ? `${seed} похожие треки андерграунд` : "популярный русский альт поп хиты"
       }
     ];
@@ -314,7 +319,7 @@ bot.command("start", async (ctx) => {
 bot.catch((err) => console.error("Ошибка бота:", err));
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Сервер Spotify 5.0 (Авто-плейлисты) запущен на порту ${PORT}`);
+  console.log(`Сервер Spotify 5.2 запущен на порту ${PORT}`);
 });
 
 bot.start();
