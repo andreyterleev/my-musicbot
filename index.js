@@ -2,6 +2,7 @@ import express from "express";
 import { Bot } from "grammy";
 import YTMusic from "ytmusic-api";
 import path from "path";
+import zlib from "zlib";
 import { fileURLToPath } from "url";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -18,24 +19,64 @@ await ytmusic.initialize();
 
 app.use(express.static(path.join(__dirname, "public")));
 
-app.get("/icon.svg", (req, res) => {
-  const svgNs = ["http:", "", "www.w3.org", "2000", "svg"].join("/");
-  res.setHeader("Content-Type", "image/svg+xml");
-  res.send(`
-    <svg xmlns="${svgNs}" viewBox="0 0 512 512">
-      <defs>
-        <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#1ed760"/>
-          <stop offset="100%" stop-color="#128c3e"/>
-        </linearGradient>
-      </defs>
-      <rect width="512" height="512" rx="115" fill="url(#bg)"/>
-      <circle cx="256" cy="256" r="185" fill="#121212" opacity="0.18"/>
-      <path d="M156 260v48c0 18 14 32 32 32h16v-96h-16c-18 0-32 14-32 16zm200 0c0-2-14-16-32-16h-16v96h16c18 0 32-14 32-32v-48z" fill="#121212"/>
-      <path d="M256 144c-64 0-116 52-116 116v40h24v-40c0-51 41-92 92-92s92 41 92 92v40h24v-40c0-64-52-116-116-116z" fill="#121212"/>
-      <path d="M220 278c18-10 54-10 72 0M212 304c24-12 64-12 88 0" stroke="#121212" stroke-width="14" stroke-linecap="round" fill="none"/>
-    </svg>
-  `);
+// Генерация валидного PNG 512x512 фирменного зелёного цвета Spotify (#1DB954)
+function createSolidPng(width, height, r, g, b) {
+  const rowSize = width * 4 + 1;
+  const raw = Buffer.alloc(rowSize * height);
+  for (let y = 0; y < height; y++) {
+    raw.writeUInt8(0, y * rowSize);
+    for (let x = 0; x < width; x++) {
+      const idx = y * rowSize + 1 + x * 4;
+      raw.writeUInt8(r, idx);
+      raw.writeUInt8(g, idx + 1);
+      raw.writeUInt8(b, idx + 2);
+      raw.writeUInt8(255, idx + 3);
+    }
+  }
+  const compressed = zlib.deflateSync(raw);
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) {
+      c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    }
+    crcTable[n] = c;
+  }
+  function crc32(buf) {
+    let crc = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) {
+      crc = crcTable[(crc ^ buf.readUInt8(i)) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+  function chunk(type, data) {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0);
+    const name = Buffer.from(type, "ascii");
+    const crcBuf = Buffer.alloc(4);
+    crcBuf.writeUInt32BE(crc32(Buffer.concat([name, data])), 0);
+    return Buffer.concat([len, name, data, crcBuf]);
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr.writeUInt8(8, 8);
+  ihdr.writeUInt8(6, 9);
+
+  const signature = Buffer.from("89504e470d0a1a0a", "hex");
+  return Buffer.concat([
+    signature,
+    chunk("IHDR", ihdr),
+    chunk("IDAT", compressed),
+    chunk("IEND", Buffer.alloc(0))
+  ]);
+}
+
+const appIconPng = createSolidPng(512, 512, 29, 185, 84);
+
+app.get("/icon.png", (req, res) => {
+  res.setHeader("Content-Type", "image/png");
+  res.send(appIconPng);
 });
 
 app.get("/health", (req, res) => {
@@ -207,7 +248,7 @@ bot.command("start", async (ctx) => {
 bot.catch((err) => console.error("Ошибка бота:", err));
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Сервер Spotify 4.1 с иконкой запущен на порту ${PORT}`);
+  console.log(`Сервер Spotify 4.2 с PNG-иконкой запущен на порту ${PORT}`);
 });
 
 bot.start();
