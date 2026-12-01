@@ -1,57 +1,106 @@
-import express from "express";
-import { Bot } from "grammy";
-import ytSearch from "yt-search";
-import { createRequire } from "module";
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Spotify</title>
+  <script src="https://telegram.org"></script>
+  <style>
+    body {
+      background-color: #121212;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      padding: 16px;
+      padding-bottom: 110px;
+      margin: 0;
+    }
+    h2 { margin-top: 0; color: #1DB954; }
+    input {
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 20px;
+      border: none;
+      background: #282828;
+      color: white;
+      font-size: 16px;
+      box-sizing: border-box;
+      outline: none;
+      margin-bottom: 16px;
+    }
+    .track {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .track:active { background: #282828; }
+    .track img { width: 48px; height: 48px; border-radius: 6px; object-fit: cover; }
+    .track-info { overflow: hidden; }
+    .track-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .track-author { font-size: 13px; color: #b3b3b3; margin-top: 4px; }
+    .player {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: #181818;
+      padding: 12px 16px;
+      border-top: 1px solid #282828;
+    }
+    #nowPlaying { font-size: 13px; color: #1DB954; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    audio { width: 100%; height: 36px; }
+  </style>
+</head>
+<body>
+  <h2>🎧 Мой Spotify</h2>
+  <input type="text" id="searchInput" placeholder="Что хочешь послушать?" />
+  <div id="results"></div>
 
-const require = createRequire(import.meta.url);
-const ytdl = require("@distube/ytdl-core");
+  <div class="player">
+    <div id="nowPlaying">Выбери трек из списка</div>
+    <audio id="audioPlayer" controls></audio>
+  </div>
 
-// Вставь свой актуальный токен от @BotFather
-const BOT_TOKEN = process.env.BOT_TOKEN || "9087239488:AAFgxxGBQP8Z36eO8JG2sL2P2sdC_5HjVVQ";
-const PORT = 3000;
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.expand();
 
-const bot = new Bot(BOT_TOKEN);
-const app = express();
+    const input = document.getElementById("searchInput");
+    const resultsDiv = document.getElementById("results");
+    const audioPlayer = document.getElementById("audioPlayer");
+    const nowPlaying = document.getElementById("nowPlaying");
 
-// Раздаём папку public (наш Mini App)
-app.use(express.static("public"));
+    let timeout = null;
+    input.addEventListener("input", () => {
+      clearTimeout(timeout);
+      timeout = setTimeout(async () => {
+        const q = input.value.trim();
+        if (!q) return;
+        resultsDiv.innerHTML = "<p style='color:#b3b3b3'>Ищу треки...</p>";
+        try {
+          const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+          const tracks = await res.json();
+          
+          resultsDiv.innerHTML = tracks.map(t => `
+            <div class="track" onclick="playTrack('${t.videoId}', '${t.title.replace(/'/g, "\\'")}')">
+              <img src="${t.thumbnail}" alt="" />
+              <div class="track-info">
+                <div class="track-title">${t.title}</div>
+                <div class="track-author">${t.author?.name || "YouTube"} • ${t.timestamp}</div>
+              </div>
+            </div>
+          `).join("");
+        } catch (e) {
+          resultsDiv.innerHTML = "<p>Ошибка загрузки</p>";
+        }
+      }, 500);
+    });
 
-// API поиска треков для Mini App
-app.get("/api/search", async (req, res) => {
-  try {
-    const q = req.query.q;
-    if (!q) return res.json([]);
-    const result = await ytSearch(q);
-    res.json(result.videos.slice(0, 10));
-  } catch (err) {
-    console.error("Ошибка поиска API:", err);
-    res.status(500).json({ error: "Search failed" });
-  }
-});
-
-// API потокового воспроизведения аудио
-app.get("/api/stream/:videoId", (req, res) => {
-  try {
-    const url = `https://youtube.com{req.params.videoId}`;
-    res.setHeader("Content-Type", "audio/mpeg");
-    ytdl(url, { filter: "audioonly", quality: "highestaudio" }).pipe(res);
-  } catch (err) {
-    console.error("Ошибка стриминга:", err);
-    res.status(500).end();
-  }
-});
-
-// Команда /start в обычном чате
-bot.command("start", async (ctx) => {
-  await ctx.reply(
-    "Привет! 🎧 Нажми на кнопку меню слева от поля ввода (Open), чтобы открыть музыкальный плеер!"
-  );
-});
-
-// Запускаем сервер и бота
-app.listen(PORT, () => {
-  console.log(`Веб-приложение запущено на порту ${PORT}`);
-});
-
-bot.start();
-console.log("Бот успешно запущен!");
+    function playTrack(videoId, title) {
+      nowPlaying.innerText = "▶ Играет: " + title;
+      audioPlayer.src = `/api/stream/${videoId}`;
+      audioPlayer.play();
+    }
+  </script>
+</body>
+</html>
