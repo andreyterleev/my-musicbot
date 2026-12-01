@@ -9,23 +9,41 @@
     body {
       background-color: #121212;
       color: #ffffff;
-      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       padding: 16px;
-      padding-bottom: 110px;
+      padding-bottom: 120px;
       margin: 0;
     }
-    h2 { margin-top: 0; color: #1DB954; }
+    h2 { margin-top: 0; color: #1DB954; font-size: 22px; }
+    .search-box {
+      position: relative;
+      margin-bottom: 16px;
+    }
     input {
       width: 100%;
-      padding: 12px 16px;
-      border-radius: 20px;
+      padding: 12px 42px 12px 16px;
+      border-radius: 24px;
       border: none;
       background: #282828;
       color: white;
       font-size: 16px;
       box-sizing: border-box;
       outline: none;
-      margin-bottom: 16px;
+    }
+    input:focus {
+      box-shadow: 0 0 0 2px #1DB954;
+    }
+    .clear-btn {
+      position: absolute;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      color: #b3b3b3;
+      font-size: 18px;
+      cursor: pointer;
+      display: none;
     }
     .track {
       display: flex;
@@ -34,12 +52,14 @@
       padding: 10px;
       border-radius: 8px;
       cursor: pointer;
+      transition: background 0.15s;
     }
-    .track:active { background: #282828; }
-    .track img { width: 48px; height: 48px; border-radius: 6px; object-fit: cover; }
-    .track-info { overflow: hidden; }
-    .track-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .track-author { font-size: 13px; color: #b3b3b3; margin-top: 4px; }
+    .track:hover, .track:active { background: #282828; }
+    .track img { width: 50px; height: 50px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
+    .track-info { overflow: hidden; flex: 1; }
+    .track-title { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .track-author { font-size: 13px; color: #b3b3b3; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .status-text { color: #b3b3b3; text-align: center; margin-top: 24px; font-size: 14px; }
     .player {
       position: fixed;
       bottom: 0; left: 0; right: 0;
@@ -47,13 +67,18 @@
       padding: 12px 16px;
       border-top: 1px solid #282828;
     }
-    #nowPlaying { font-size: 13px; color: #1DB954; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    audio { width: 100%; height: 36px; }
+    #nowPlaying { font-size: 13px; color: #1DB954; font-weight: 500; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    audio { width: 100%; height: 36px; outline: none; }
   </style>
 </head>
 <body>
   <h2>🎧 Мой Spotify</h2>
-  <input type="text" id="searchInput" placeholder="Что хочешь послушать?" />
+  
+  <div class="search-box">
+    <input type="text" id="searchInput" placeholder="Что хочешь послушать?" autocomplete="off" />
+    <button class="clear-btn" id="clearBtn">✕</button>
+  </div>
+
   <div id="results"></div>
 
   <div class="player">
@@ -62,44 +87,91 @@
   </div>
 
   <script>
-    const tg = window.Telegram.WebApp;
-    tg.expand();
+    // Безопасная инициализация Telegram WebApp (чтобы скрипт не падал даже при открытии в обычном браузере)
+    if (window.Telegram && window.Telegram.WebApp) {
+      window.Telegram.WebApp.expand();
+    }
 
     const input = document.getElementById("searchInput");
+    const clearBtn = document.getElementById("clearBtn");
     const resultsDiv = document.getElementById("results");
     const audioPlayer = document.getElementById("audioPlayer");
     const nowPlaying = document.getElementById("nowPlaying");
 
     let timeout = null;
-    input.addEventListener("input", () => {
-      clearTimeout(timeout);
-      timeout = setTimeout(async () => {
-        const q = input.value.trim();
-        if (!q) return;
-        resultsDiv.innerHTML = "<p style='color:#b3b3b3'>Ищу треки...</p>";
-        try {
-          const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
-          const tracks = await res.json();
-          
-          resultsDiv.innerHTML = tracks.map(t => `
-            <div class="track" onclick="playTrack('${t.videoId}', '${t.title.replace(/'/g, "\\'")}')">
-              <img src="${t.thumbnail}" alt="" />
+
+    async function performSearch(query) {
+      const q = query.trim();
+      if (!q) {
+        resultsDiv.innerHTML = "";
+        return;
+      }
+
+      resultsDiv.innerHTML = "<div class='status-text'>🔎 Ищу треки...</div>";
+
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+        if (!res.ok) throw new Error("Ошибка сервера");
+        const tracks = await res.json();
+
+        if (!tracks || tracks.length === 0) {
+          resultsDiv.innerHTML = "<div class='status-text'>😔 Ничего не найдено</div>";
+          return;
+        }
+
+        resultsDiv.innerHTML = tracks.map(t => {
+          const safeTitle = (t.title || "Без названия").replace(/'/g, "\\'").replace(/"/g, "&quot;");
+          return `
+            <div class="track" onclick="playTrack('${t.videoId}', '${safeTitle}')">
+              <img src="${t.thumbnail || ''}" alt="" />
               <div class="track-info">
                 <div class="track-title">${t.title}</div>
-                <div class="track-author">${t.author?.name || "YouTube"} • ${t.timestamp}</div>
+                <div class="track-author">${t.author?.name || t.author || "YouTube"} • ${t.timestamp || ""}</div>
               </div>
             </div>
-          `).join("");
-        } catch (e) {
-          resultsDiv.innerHTML = "<p>Ошибка загрузки</p>";
-        }
-      }, 500);
+          `;
+        }).join("");
+      } catch (e) {
+        resultsDiv.innerHTML = "<div class='status-text'>❌ Ошибка при поиске. Попробуй ещё раз.</div>";
+      }
+    }
+
+    // 1. Живой поиск при вводе букв (как в Spotify)
+    input.addEventListener("input", () => {
+      clearBtn.style.display = input.value ? "block" : "none";
+      clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        performSearch(input.value);
+      }, 400); // Ищет через 0.4 сек после остановки печати
+    });
+
+    // 2. Мгновенный поиск при нажатии Enter
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        clearTimeout(timeout);
+        input.blur(); // Скрывает клавиатуру на телефоне
+        performSearch(input.value);
+      }
+    });
+
+    // Кнопка очистки поля (крестик)
+    clearBtn.addEventListener("click", () => {
+      input.value = "";
+      clearBtn.style.display = "none";
+      resultsDiv.innerHTML = "";
+      input.focus();
     });
 
     function playTrack(videoId, title) {
-      nowPlaying.innerText = "▶ Играет: " + title;
+      nowPlaying.innerText = "⏳ Загружаю: " + title;
       audioPlayer.src = `/api/stream/${videoId}`;
-      audioPlayer.play();
+      audioPlayer.play()
+        .then(() => {
+          nowPlaying.innerText = "▶ Играет: " + title;
+        })
+        .catch(() => {
+          nowPlaying.innerText = "❌ Не удалось запустить трек (ограничение YouTube)";
+        });
     }
   </script>
 </body>
