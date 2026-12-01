@@ -54,7 +54,7 @@
     .like-btn:active { transform: scale(1.25); }
     .status-text { color: #b3b3b3; text-align: center; margin-top: 32px; font-size: 14px; line-height: 1.5; }
 
-        #yt-box {
+    #yt-box {
       position: fixed;
       bottom: 60px;
       left: 14px;
@@ -65,7 +65,6 @@
       border-radius: 6px;
       overflow: hidden;
     }
-
 
     .player {
       position: fixed; bottom: 56px; left: 0; right: 0;
@@ -189,8 +188,8 @@
 
     window.onYouTubeIframeAPIReady = function() {
       player = new YT.Player("ytPlayer", {
-        height: "120",
-        width: "200",
+        height: "42",
+        width: "42",
         playerVars: {
           autoplay: 1,
           controls: 0,
@@ -422,6 +421,29 @@
       startPlayback(queue[currentIndex]);
     }
 
+    function updateMediaSession(track) {
+      if ("mediaSession" in navigator && track) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: track.title,
+          artist: track.author,
+          album: "My Spotify",
+          artwork: track.thumbnail ? [{ src: track.thumbnail, sizes: "512x512", type: "image/jpeg" }] : new Array()
+        });
+        navigator.mediaSession.setActionHandler("play", function() {
+          if (player && isReady) player.playVideo();
+        });
+        navigator.mediaSession.setActionHandler("pause", function() {
+          if (player && isReady) player.pauseVideo();
+        });
+        navigator.mediaSession.setActionHandler("previoustrack", function() {
+          document.getElementById("prevBtn").click();
+        });
+        navigator.mediaSession.setActionHandler("nexttrack", function() {
+          playNext();
+        });
+      }
+    }
+
     function startPlayback(track) {
       currentTrack = track;
       document.getElementById("nowPlaying").innerText = track.title;
@@ -430,6 +452,7 @@
         document.getElementById("playerCover").src = track.thumbnail;
       }
       updatePlayerLikeIcon();
+      updateMediaSession(track);
       renderTracks(displayedTracks);
 
       if (player && isReady) {
