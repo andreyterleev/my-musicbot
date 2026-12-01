@@ -1,1 +1,20 @@
-
+{
+  "id": "/",
+  "name": "My Spotify",
+  "short_name": "My Spotify",
+  "description": "Мой личный музыкальный стриминг",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#121212",
+  "theme_color": "#1DB954",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='110' fill='%231DB954'/%3E%3Cpath d='M365 345c-5 8-15 10-23 5-63-38-142-47-235-26-9 2-18-4-20-13s4-18 13-20c102-23 190-13 260 30 8 5 10 15 5 24zm29-65c-6 10-19 13-29 7-72-44-182-57-267-31-11 3-23-3-26-14s3-23 14-26c98-30 220-15 302 35 10 6 13 19 6 29zm3-68c-86-51-228-56-310-31-13 4-27-3-31-16s3-27 16-31c95-29 252-23 351 36 12 7 16 22 9 34-7 11-22 15-35 8z' fill='%23121212'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
