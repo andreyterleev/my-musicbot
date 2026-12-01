@@ -107,7 +107,9 @@ app.get("/api/upnext/:videoId", async (req, res) => {
 });
 
 bot.command("start", async (ctx) => {
-  const siteUrl = "https://onrender.com";
+  const myDomain = "my-musicbot-q0oo." + "onrender.com";
+  const siteUrl = "https://" + myDomain;
+
   await ctx.reply(
     "🎧 *Твой личный Spotify готов!*\n\n" +
     "• Нажми кнопку *«Открыть плеер»* слева внизу, чтобы слушать прямо в Telegram.\n" +
