@@ -257,13 +257,30 @@
               stopProgress();
             }
           },
-          onError: function() {
-            document.getElementById("nowAuthor").innerText = "⚠️ Ошибка трека, пропускаю...";
-            setTimeout(playNext, 1200);
+                    onError: async function() {
+            if (currentTrack && !currentTrack.isFallback) {
+              document.getElementById("nowAuthor").innerText = "🔄 Ищу открытую версию трека...";
+              try {
+                var res = await fetch("/api/search?q=" + encodeURIComponent(currentTrack.author + " " + currentTrack.title + " audio"));
+                var alternatives = await res.json();
+                var alt = alternatives.find(function(a) { return a.videoId !== currentTrack.videoId; });
+                if (alt) {
+                  alt.isFallback = true;
+  alt.isFallback = true;
+  currentTrack.isFallback = true;
+  currentTrack.videoId = alt.videoId;
+
+                  currentTrack.videoId = alt.videoId;
+                  player.loadVideoById(alt.videoId);
+                  player.playVideo();
+                  return;
+                }
+              } catch (e) {}
+            }
+            document.getElementById("nowAuthor").innerText = "⚠️ Трек закрыт правообладателем, пропускаю...";
+            setTimeout(playNext, 1000);
           }
-        }
-      });
-    };
+
 
     function formatTime(sec) {
       sec = Math.floor(sec || 0);
