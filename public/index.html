@@ -1050,6 +1050,84 @@
     });
 
     loadSmartHome(false);
+        // Поддержка мультимедийных клавиш клавиатуры и горячих клавиш ПК
+    (function setupKeyboardControls() {
+      var ytBox = document.getElementById("yt-box");
+      if (ytBox) ytBox.style.pointerEvents = "none";
+
+      function syncMediaSessionHandlers() {
+        if (!("mediaSession" in navigator)) return;
+        try {
+          navigator.mediaSession.setActionHandler("play", function() {
+            if (player && isReady) {
+              player.unMute();
+              player.setVolume(100);
+              player.playVideo();
+              navigator.mediaSession.playbackState = "playing";
+            }
+          });
+          navigator.mediaSession.setActionHandler("pause", function() {
+            if (player && isReady) {
+              player.pauseVideo();
+              navigator.mediaSession.playbackState = "paused";
+            }
+          });
+          navigator.mediaSession.setActionHandler("stop", function() {
+            if (player && isReady) {
+              player.pauseVideo();
+              navigator.mediaSession.playbackState = "paused";
+            }
+          });
+          navigator.mediaSession.setActionHandler("previoustrack", function() {
+            prevTrack();
+          });
+          navigator.mediaSession.setActionHandler("nexttrack", function() {
+            playNext();
+          });
+        } catch (e) {}
+      }
+
+      syncMediaSessionHandlers();
+      setInterval(syncMediaSessionHandlers, 2000);
+
+      document.addEventListener("keydown", function(e) {
+        var tag = document.activeElement ? document.activeElement.tagName.toLowerCase() : "";
+        if (tag === "input" || tag === "textarea") return;
+
+        if (e.code === "MediaPlayPause") {
+          e.preventDefault();
+          togglePlayPause();
+        } else if (e.code === "MediaTrackNext") {
+          e.preventDefault();
+          playNext();
+        } else if (e.code === "MediaTrackPrevious") {
+          e.preventDefault();
+          prevTrack();
+        } else if (e.code === "Space") {
+          e.preventDefault();
+          togglePlayPause();
+        } else if (e.code === "ArrowRight") {
+          e.preventDefault();
+          if (e.shiftKey) playNext();
+          else if (player && isReady && player.getCurrentTime) {
+            player.seekTo(player.getCurrentTime() + 5, true);
+          }
+        } else if (e.code === "ArrowLeft") {
+          e.preventDefault();
+          if (e.shiftKey) prevTrack();
+          else if (player && isReady && player.getCurrentTime) {
+            player.seekTo(Math.max(0, player.getCurrentTime() - 5), true);
+          }
+        } else if (e.code === "KeyM") {
+          e.preventDefault();
+          if (player && isReady) {
+            if (player.isMuted()) { player.unMute(); player.setVolume(100); }
+            else player.mute();
+          }
+        }
+      });
+    })();
+
   </script>
 </body>
 </html>
