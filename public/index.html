@@ -501,7 +501,6 @@
       document.getElementById("repeatBtn").classList.toggle("active-mode", isRepeat);
       document.getElementById("fpRepeatBtn").classList.toggle("active-mode", isRepeat);
     }
-
     function prevTrack() {
       if (queue.length === 0) return;
       if (player && player.getCurrentTime && player.getCurrentTime() > 4) { player.seekTo(0); return; }
@@ -543,6 +542,247 @@
 
     function openFullPlayer() { if (currentTrack) document.getElementById("fullPlayer").style.display = "flex"; }
     function closeFullPlayer() { document.getElementById("fullPlayer").style.display = "none"; }
+
+    function isLiked(videoId) {
+      return likedTracks.some(function(t) { return t.videoId === videoId; });
+    }
+
+    function toggleCurrentLike() {
+      if (!currentTrack) return;
+      if (isLiked(currentTrack.videoId)) likedTracks = likedTracks.filter(function(t) { return t.videoId !== currentTrack.videoId; });
+      else likedTracks.unshift(currentTrack);
+      localStorage.setItem("liked_tracks", JSON.stringify(likedTracks));
+      updatePlayerLikeIcon();
+      if (currentTab === "library") renderLibrary();
+    }
+
+    function updatePlayerLikeIcon() {
+      var icon = currentTrack && isLiked(currentTrack.videoId) ? ICON_HEART_FILLED : ICON_HEART_OUTLINE;
+      document.getElementById("playerLikeBtn").innerHTML = icon;
+      document.getElementById("fpLikeBtn").innerHTML = icon;
+    }
+
+    function createPlaylist() {
+      var name = prompt("Название нового плейлиста:");
+      if (!name || !name.trim()) return;
+      var clean = name.trim();
+      if (!userPlaylists[clean]) userPlaylists[clean] = new Array();
+      localStorage.setItem("user_playlists", JSON.stringify(userPlaylists));
+      activePlaylistName = clean;
+      renderLibrary();
+    }
+
+    function openCurrentAddToPlaylist() { if (currentTrack) showPlaylistModal(currentTrack); }
+
+    function showPlaylistModal(track) {
+      var names = Object.keys(userPlaylists);
+      var modal = document.getElementById("modalOverlay");
+      var body = document.getElementById("modalBody");
+      document.getElementById("modalTitle").innerText = "Добавить в плейлист";
+      body.innerHTML = "";
+
+      var newBtn = document.createElement("button");
+      newBtn.className = "pl-option";
+      newBtn.style.color = "#1DB954";
+      newBtn.innerText = "+ Создать новый плейлист";
+      newBtn.onclick = function() {
+        var name = prompt("Название плейлиста:");
+        if (name && name.trim()) {
+          var clean = name.trim();
+          if (!userPlaylists[clean]) userPlaylists[clean] = new Array();
+          userPlaylists[clean].unshift(track);
+          localStorage.setItem("user_playlists", JSON.stringify(userPlaylists));
+          forceCloseModal();
+        }
+      };
+      body.appendChild(newBtn);
+
+      names.forEach(function(plName) {
+        var btn = document.createElement("button");
+        btn.className = "pl-option";
+        btn.innerText = plName + " (" + userPlaylists[plName].length + ")";
+        btn.onclick = function() {
+          var exists = userPlaylists[plName].some(function(t) { return t.videoId === track.videoId; });
+          if (!exists) userPlaylists[plName].unshift(track);
+          localStorage.setItem("user_playlists", JSON.stringify(userPlaylists));
+          forceCloseModal();
+        };
+        body.appendChild(btn);
+      });
+      modal.style.display = "flex";
+    }
+    async function openLyrics() {
+      if (!currentTrack) return;
+      var modal = document.getElementById("modalOverlay");
+      var body = document.getElementById("modalBody");
+      document.getElementById("modalTitle").innerText = currentTrack.title;
+      body.innerText = "Загрузка текста...";
+      modal.style.display = "flex";
+      try {
+        var res = await fetch("/api/lyrics/" + currentTrack.videoId);
+        var data = await res.json();
+        body.innerText = data.lyrics || "Текст не найден.";
+      } catch (e) { body.innerText = "Ошибка загрузки текста."; }
+    }
+
+    function closeModal(e) { if (e.target.id === "modalOverlay") forceCloseModal(); }
+    function forceCloseModal() { document.getElementById("modalOverlay").style.display = "none"; }
+
+    function openArtist(event, artistName) {
+      event.stopPropagation();
+      if (!artistName || artistName === "Исполнитель") return;
+      closeFullPlayer();
+      document.getElementById("searchContainer").style.display = "none";
+      document.getElementById("playlistBar").style.display = "none";
+      document.getElementById("pageTitle").innerText = artistName;
+      performSearch(artistName);
+    }
+
+    function showStatus(text) {
+      var resultsDiv = document.getElementById("results");
+      resultsDiv.innerHTML = "";
+      var msg = document.createElement("div");
+      msg.className = "status-text";
+      msg.innerText = text;
+      resultsDiv.appendChild(msg);
+    }
+
+    function renderTracks(tracks, container, forceSequential) {
+      var target = container || document.getElementById("results");
+      if (!container) target.innerHTML = "";
+      var list = tracks || new Array();
+      displayedTracks = list;
+
+      if (list.length === 0 && !container) {
+        showStatus(currentTab === "library" ? "В этом плейлисте пока пусто.\nДобавляйте треки кнопкой + или сердцем." : "Ничего не найдено");
+        return;
+      }
+
+      list.forEach(function(t, idx) {
+        var row = document.createElement("div");
+        row.className = "track" + (currentTrack && currentTrack.videoId === t.videoId ? " active" : "");
+        row.onclick = function() { selectFromList(list, idx, forceSequential); };
+
+        var img = document.createElement("img");
+        img.src = t.thumbnail || "";
+
+        var info = document.createElement("div");
+        info.className = "track-info";
+
+        var titleEl = document.createElement("div");
+        titleEl.className = "track-title";
+        titleEl.innerText = t.title;
+
+        var authorEl = document.createElement("div");
+        authorEl.className = "track-author";
+        var artistSpan = document.createElement("span");
+        artistSpan.className = "artist-link";
+        artistSpan.innerText = t.author;
+        artistSpan.onclick = function(e) { openArtist(e, t.author); };
+        authorEl.appendChild(artistSpan);
+        if (t.timestamp) authorEl.appendChild(document.createTextNode(" • " + t.timestamp));
+
+        info.appendChild(titleEl);
+        info.appendChild(authorEl);
+
+        var addBtn = document.createElement("button");
+        addBtn.className = "action-btn";
+        addBtn.innerHTML = ICON_PLUS;
+        addBtn.onclick = function(e) { e.stopPropagation(); showPlaylistModal(t); };
+
+        var likeBtn = document.createElement("button");
+        likeBtn.className = "action-btn";
+        likeBtn.innerHTML = isLiked(t.videoId) ? ICON_HEART_FILLED : ICON_HEART_OUTLINE;
+        likeBtn.onclick = function(e) {
+          e.stopPropagation();
+          if (isLiked(t.videoId)) likedTracks = likedTracks.filter(function(x) { return x.videoId !== t.videoId; });
+          else likedTracks.unshift(t);
+          localStorage.setItem("liked_tracks", JSON.stringify(likedTracks));
+          likeBtn.innerHTML = isLiked(t.videoId) ? ICON_HEART_FILLED : ICON_HEART_OUTLINE;
+          updatePlayerLikeIcon();
+        };
+
+        row.appendChild(img);
+        row.appendChild(info);
+        row.appendChild(addBtn);
+        row.appendChild(likeBtn);
+        target.appendChild(row);
+      });
+    }
+    function renderLibrary() {
+      var bar = document.getElementById("playlistBar");
+      bar.style.display = "flex";
+      bar.innerHTML = "";
+
+      var likedChip = document.createElement("button");
+      likedChip.className = "pl-chip" + (activePlaylistName === "__LIKED__" ? " active" : "");
+      likedChip.innerText = "Любимые треки (" + likedTracks.length + ")";
+      likedChip.onclick = function() { activePlaylistName = "__LIKED__"; renderLibrary(); };
+      bar.appendChild(likedChip);
+
+      Object.keys(userPlaylists).forEach(function(plName) {
+        var chip = document.createElement("button");
+        chip.className = "pl-chip" + (activePlaylistName === plName ? " active" : "");
+        chip.innerText = plName + " (" + userPlaylists[plName].length + ")";
+        chip.onclick = function() { activePlaylistName = plName; renderLibrary(); };
+        bar.appendChild(chip);
+      });
+
+      var newChip = document.createElement("button");
+      newChip.className = "pl-chip new-pl";
+      newChip.innerText = "+ Плейлист";
+      newChip.onclick = createPlaylist;
+      bar.appendChild(newChip);
+
+      if (activePlaylistName === "__LIKED__") renderTracks(likedTracks, null, true);
+      else renderTracks(userPlaylists[activePlaylistName] || new Array(), null, true);
+    }
+
+    function toggleWaveMode(btn) {
+      waveMode = !waveMode;
+      btn.style.opacity = waveMode ? "1" : "0.45";
+      document.getElementById("waveText").innerText = waveMode ? "Волна: ВКЛ" : "Волна: ВЫКЛ";
+    }
+
+    function selectFromList(list, idx, forceSequential) {
+      var chosen = list.at(idx);
+      if (!chosen) return;
+      if (waveMode && !forceSequential) {
+        queue = [chosen];
+        currentIndex = 0;
+        startPlayback(chosen);
+        preloadWaveTracks(chosen);
+      } else {
+        queue = list.slice();
+        currentIndex = idx;
+        startPlayback(queue.at(currentIndex));
+      }
+    }
+
+    async function preloadWaveTracks(track) {
+      try {
+        var url = "/api/upnext/" + track.videoId +
+          "?artist=" + encodeURIComponent(track.author || "") +
+          "&title=" + encodeURIComponent(track.title || "");
+        var res = await fetch(url);
+        var similar = await res.json();
+        if (similar && similar.length > 0 && currentTrack && currentTrack.videoId === track.videoId) {
+          var fresh = similar.filter(function(s) { return s.videoId !== track.videoId && !playedHistory.has(s.videoId); });
+          queue = [track].concat(fresh.length > 0 ? fresh : similar);
+          currentIndex = 0;
+        }
+      } catch (e) {}
+    }
+
+    function updateMediaSession(track) {
+      if ("mediaSession" in navigator && track) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: track.title,
+          artist: track.author,
+          album: "My Spotify",
+          artwork: track.thumbnail ? [{ src: track.thumbnail, sizes: "512x512", type: "image/jpeg" }] : new Array()
+        });
+        navigator.mediaSession.setActionHandler("play", function() { if (player && isReady) player.playVideo(); });
         navigator.mediaSession.setActionHandler("pause", function() { if (player && isReady) player.pauseVideo(); });
         navigator.mediaSession.setActionHandler("previoustrack", function() { prevTrack(); });
         navigator.mediaSession.setActionHandler("nexttrack", function() { playNext(); });
@@ -581,7 +821,6 @@
         pendingTrack = track;
       }
     }
-
     function openAutoPlaylist(pl) {
       var resultsDiv = document.getElementById("results");
       resultsDiv.innerHTML = "";
@@ -658,6 +897,7 @@
         renderLibrary();
       }
     }
+
     async function loadSmartHome(forceRefresh) {
       var resultsDiv = document.getElementById("results");
       resultsDiv.innerHTML = "";
@@ -813,696 +1053,3 @@
   </script>
 </body>
 </html>
-  <script>
-    var ICON_PLAY_SM = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
-    var ICON_PAUSE_SM = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
-    var ICON_PLAY_LG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
-    var ICON_PAUSE_LG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
-    var ICON_HEART_OUTLINE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
-    var ICON_HEART_FILLED = '<svg width="18" height="18" viewBox="0 0 24 24" fill="#1DB954"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
-    var ICON_PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>';
-
-    document.getElementById("playPauseBtn").innerHTML = ICON_PLAY_SM;
-    document.getElementById("fpPlayPauseBtn").innerHTML = ICON_PLAY_LG;
-    document.getElementById("playerLikeBtn").innerHTML = ICON_HEART_OUTLINE;
-    document.getElementById("fpLikeBtn").innerHTML = ICON_HEART_OUTLINE;
-
-    setTimeout(function() {
-      if (window.Telegram && window.Telegram.WebApp) {
-        window.Telegram.WebApp.expand();
-      }
-    }, 300);
-
-    var ytHost = "www." + "you" + "tube.com";
-    var tag = document.createElement("script");
-    tag.src = "https://" + ytHost + "/iframe_api";
-    document.head.appendChild(tag);
-
-    var player = null;
-    var isReady = false;
-    var pendingTrack = null;
-    var progressTimer = null;
-
-    var currentTab = "home";
-    var displayedTracks = new Array();
-    var queue = new Array();
-    var currentIndex = -1;
-    var currentTrack = null;
-    var isRepeat = false;
-    var waveMode = true;
-    var playedHistory = new Set();
-    var cachedAutoPlaylists = null;
-
-    var savedLikes = localStorage.getItem("liked_tracks");
-    var likedTracks = savedLikes ? JSON.parse(savedLikes) : new Array();
-    var savedRecent = localStorage.getItem("recent_tracks");
-    var recentTracks = savedRecent ? JSON.parse(savedRecent) : new Array();
-    var savedPlaylists = localStorage.getItem("user_playlists");
-    var userPlaylists = savedPlaylists ? JSON.parse(savedPlaylists) : {};
-    var activePlaylistName = "__LIKED__";
-
-    window.onYouTubeIframeAPIReady = function() {
-      player = new YT.Player("ytPlayer", {
-        height: "100%",
-        width: "100%",
-        playerVars: { autoplay: 1, controls: 0, playsinline: 1, rel: 0, mute: 1 },
-        events: {
-          onReady: function() {
-            isReady = true;
-            if (!currentTrack) {
-              document.getElementById("nowPlaying").innerText = "Готов к работе";
-              document.getElementById("fpTitle").innerText = "Готов к работе";
-            }
-            if (pendingTrack) { startPlayback(pendingTrack); pendingTrack = null; }
-          },
-          onStateChange: function(e) {
-            var btn = document.getElementById("playPauseBtn");
-            var fpBtn = document.getElementById("fpPlayPauseBtn");
-            if (e.data === YT.PlayerState.PLAYING) {
-              player.unMute();
-              player.setVolume(100);
-              btn.innerHTML = ICON_PAUSE_SM;
-              fpBtn.innerHTML = ICON_PAUSE_LG;
-              if (currentTrack) {
-                document.getElementById("nowAuthor").innerText = currentTrack.author;
-                document.getElementById("fpAuthor").innerText = currentTrack.author;
-              }
-              startProgress();
-            } else if (e.data === YT.PlayerState.BUFFERING) {
-              document.getElementById("nowAuthor").innerText = "Загрузка потока...";
-            } else if (e.data === YT.PlayerState.CUED) {
-              player.playVideo();
-            } else if (e.data === YT.PlayerState.ENDED) {
-              if (isRepeat) { player.seekTo(0); player.playVideo(); }
-              else playNext();
-            } else {
-              btn.innerHTML = ICON_PLAY_SM;
-              fpBtn.innerHTML = ICON_PLAY_LG;
-              stopProgress();
-            }
-          },
-          onError: async function() {
-            if (currentTrack && !currentTrack.isFallback) {
-              document.getElementById("nowAuthor").innerText = "Поиск открытой версии...";
-              try {
-                var res = await fetch("/api/search?q=" + encodeURIComponent(currentTrack.author + " " + currentTrack.title + " audio"));
-                var alternatives = await res.json();
-                var alt = alternatives.find(function(a) { return a.videoId !== currentTrack.videoId; });
-                if (alt) {
-                  alt.isFallback = true;
-                  currentTrack.isFallback = true;
-                  currentTrack.videoId = alt.videoId;
-                  player.loadVideoById(alt.videoId);
-                  player.playVideo();
-                  return;
-                }
-              } catch (e) {}
-            }
-            document.getElementById("nowAuthor").innerText = "Трек недоступен, пропускаю...";
-            setTimeout(playNext, 1000);
-          }
-        }
-      });
-    };
-        function formatTime(sec) {
-      sec = Math.floor(sec || 0);
-      var m = Math.floor(sec / 60);
-      var s = String(sec % 60).padStart(2, "0");
-      return m + ":" + s;
-    }
-
-    function startProgress() {
-      stopProgress();
-      progressTimer = setInterval(function() {
-        if (!player || !player.getCurrentTime) return;
-        var cur = player.getCurrentTime();
-        var dur = player.getDuration();
-        if (dur > 0) {
-          var pct = (cur / dur) * 100;
-          var curStr = formatTime(cur);
-          var durStr = formatTime(dur);
-          document.getElementById("seekBar").value = pct;
-          document.getElementById("fpSeekBar").value = pct;
-          document.getElementById("curTime").innerText = curStr;
-          document.getElementById("durTime").innerText = durStr;
-          document.getElementById("fpCurTime").innerText = curStr;
-          document.getElementById("fpDurTime").innerText = durStr;
-        }
-      }, 500);
-    }
-
-    function stopProgress() { if (progressTimer) clearInterval(progressTimer); }
-
-    function togglePlayPause() {
-      if (!player || !isReady || !currentTrack) return;
-      var state = player.getPlayerState();
-      if (state === YT.PlayerState.PLAYING) player.pauseVideo();
-      else { player.unMute(); player.setVolume(100); player.playVideo(); }
-    }
-
-    function toggleRepeat() {
-      isRepeat = !isRepeat;
-      document.getElementById("repeatBtn").classList.toggle("active-mode", isRepeat);
-      document.getElementById("fpRepeatBtn").classList.toggle("active-mode", isRepeat);
-    }
-
-    function prevTrack() {
-      if (queue.length === 0) return;
-      if (player && player.getCurrentTime && player.getCurrentTime() > 4) { player.seekTo(0); return; }
-      currentIndex = (currentIndex - 1 + queue.length) % queue.length;
-      startPlayback(queue.at(currentIndex));
-    }
-
-    async function playNext() {
-      if (queue.length > 0 && currentIndex + 1 < queue.length) {
-        currentIndex++;
-        startPlayback(queue.at(currentIndex));
-      } else if (currentTrack) {
-        document.getElementById("nowAuthor").innerText = "Подбор похожих треков...";
-        try {
-          var url = "/api/upnext/" + currentTrack.videoId +
-            "?artist=" + encodeURIComponent(currentTrack.author || "") +
-            "&title=" + encodeURIComponent(currentTrack.title || "");
-          var res = await fetch(url);
-          var nextTracks = await res.json();
-          if (nextTracks && nextTracks.length > 0) {
-            var fresh = nextTracks.filter(function(s) { return !playedHistory.has(s.videoId); });
-            var toAdd = fresh.length > 0 ? fresh : nextTracks;
-            queue = queue.concat(toAdd);
-            currentIndex++;
-            startPlayback(queue.at(currentIndex));
-          }
-        } catch (e) {}
-      }
-    }
-
-    document.getElementById("seekBar").addEventListener("input", function(e) {
-      if (!player || !isReady) return;
-      player.seekTo((e.target.value / 100) * player.getDuration(), true);
-    });
-    document.getElementById("fpSeekBar").addEventListener("input", function(e) {
-      if (!player || !isReady) return;
-      player.seekTo((e.target.value / 100) * player.getDuration(), true);
-    });
-
-    function openFullPlayer() { if (currentTrack) document.getElementById("fullPlayer").style.display = "flex"; }
-    function closeFullPlayer() { document.getElementById("fullPlayer").style.display = "none"; }
-
-    function isLiked(videoId) {
-      return likedTracks.some(function(t) { return t.videoId === videoId; });
-    }
-
-    function toggleCurrentLike() {
-      if (!currentTrack) return;
-      if (isLiked(currentTrack.videoId)) likedTracks = likedTracks.filter(function(t) { return t.videoId !== currentTrack.videoId; });
-      else likedTracks.unshift(currentTrack);
-      localStorage.setItem("liked_tracks", JSON.stringify(likedTracks));
-      updatePlayerLikeIcon();
-      if (currentTab === "library") renderLibrary();
-    }
-
-    function updatePlayerLikeIcon() {
-      var icon = currentTrack && isLiked(currentTrack.videoId) ? ICON_HEART_FILLED : ICON_HEART_OUTLINE;
-      document.getElementById("playerLikeBtn").innerHTML = icon;
-      document.getElementById("fpLikeBtn").innerHTML = icon;
-    }
-
-    function createPlaylist() {
-      var name = prompt("Название нового плейлиста:");
-      if (!name || !name.trim()) return;
-      var clean = name.trim();
-      if (!userPlaylists[clean]) userPlaylists[clean] = new Array();
-      localStorage.setItem("user_playlists", JSON.stringify(userPlaylists));
-      activePlaylistName = clean;
-      renderLibrary();
-    }
-
-    function openCurrentAddToPlaylist() { if (currentTrack) showPlaylistModal(currentTrack); }
-
-    function showPlaylistModal(track) {
-      var names = Object.keys(userPlaylists);
-      var modal = document.getElementById("modalOverlay");
-      var body = document.getElementById("modalBody");
-      document.getElementById("modalTitle").innerText = "Добавить в плейлист";
-      body.innerHTML = "";
-
-      var newBtn = document.createElement("button");
-      newBtn.className = "pl-option";
-      newBtn.style.color = "#1DB954";
-      newBtn.innerText = "+ Создать новый плейлист";
-      newBtn.onclick = function() {
-        var name = prompt("Название плейлиста:");
-        if (name && name.trim()) {
-          var clean = name.trim();
-          if (!userPlaylists[clean]) userPlaylists[clean] = new Array();
-          userPlaylists[clean].unshift(track);
-          localStorage.setItem("user_playlists", JSON.stringify(userPlaylists));
-          forceCloseModal();
-        }
-      };
-      body.appendChild(newBtn);
-
-      names.forEach(function(plName) {
-        var btn = document.createElement("button");
-        btn.className = "pl-option";
-        btn.innerText = plName + " (" + userPlaylists[plName].length + ")";
-        btn.onclick = function() {
-          var exists = userPlaylists[plName].some(function(t) { return t.videoId === track.videoId; });
-          if (!exists) userPlaylists[plName].unshift(track);
-          localStorage.setItem("user_playlists", JSON.stringify(userPlaylists));
-          forceCloseModal();
-        };
-        body.appendChild(btn);
-      });
-      modal.style.display = "flex";
-    }
-
-    async function openLyrics() {
-      if (!currentTrack) return;
-      var modal = document.getElementById("modalOverlay");
-      var body = document.getElementById("modalBody");
-      document.getElementById("modalTitle").innerText = currentTrack.title;
-      body.innerText = "Загрузка текста...";
-      modal.style.display = "flex";
-      try {
-        var res = await fetch("/api/lyrics/" + currentTrack.videoId);
-        var data = await res.json();
-        body.innerText = data.lyrics || "Текст не найден.";
-      } catch (e) { body.innerText = "Ошибка загрузки текста."; }
-    }
-
-    function closeModal(e) { if (e.target.id === "modalOverlay") forceCloseModal(); }
-    function forceCloseModal() { document.getElementById("modalOverlay").style.display = "none"; }
-
-    function openArtist(event, artistName) {
-      event.stopPropagation();
-      if (!artistName || artistName === "Исполнитель") return;
-      closeFullPlayer();
-      document.getElementById("searchContainer").style.display = "none";
-      document.getElementById("playlistBar").style.display = "none";
-      document.getElementById("pageTitle").innerText = artistName;
-      performSearch(artistName);
-    }
-
-    function showStatus(text) {
-      var resultsDiv = document.getElementById("results");
-      resultsDiv.innerHTML = "";
-      var msg = document.createElement("div");
-      msg.className = "status-text";
-      msg.innerText = text;
-      resultsDiv.appendChild(msg);
-    }
-
-    function renderTracks(tracks, container, forceSequential) {
-      var target = container || document.getElementById("results");
-      if (!container) target.innerHTML = "";
-      var list = tracks || new Array();
-      displayedTracks = list;
-
-      if (list.length === 0 && !container) {
-        showStatus(currentTab === "library" ? "В этом плейлисте пока пусто.\nДобавляйте треки кнопкой + или сердцем." : "Ничего не найдено");
-        return;
-      }
-
-      list.forEach(function(t, idx) {
-        var row = document.createElement("div");
-        row.className = "track" + (currentTrack && currentTrack.videoId === t.videoId ? " active" : "");
-        row.onclick = function() { selectFromList(list, idx, forceSequential); };
-
-        var img = document.createElement("img");
-        img.src = t.thumbnail || "";
-
-        var info = document.createElement("div");
-        info.className = "track-info";
-
-        var titleEl = document.createElement("div");
-        titleEl.className = "track-title";
-        titleEl.innerText = t.title;
-
-        var authorEl = document.createElement("div");
-        authorEl.className = "track-author";
-        var artistSpan = document.createElement("span");
-        artistSpan.className = "artist-link";
-        artistSpan.innerText = t.author;
-        artistSpan.onclick = function(e) { openArtist(e, t.author); };
-        authorEl.appendChild(artistSpan);
-        if (t.timestamp) authorEl.appendChild(document.createTextNode(" • " + t.timestamp));
-
-        info.appendChild(titleEl);
-        info.appendChild(authorEl);
-
-        var addBtn = document.createElement("button");
-        addBtn.className = "action-btn";
-        addBtn.innerHTML = ICON_PLUS;
-        addBtn.onclick = function(e) { e.stopPropagation(); showPlaylistModal(t); };
-
-        var likeBtn = document.createElement("button");
-        likeBtn.className = "action-btn";
-        likeBtn.innerHTML = isLiked(t.videoId) ? ICON_HEART_FILLED : ICON_HEART_OUTLINE;
-        likeBtn.onclick = function(e) {
-          e.stopPropagation();
-          if (isLiked(t.videoId)) likedTracks = likedTracks.filter(function(x) { return x.videoId !== t.videoId; });
-          else likedTracks.unshift(t);
-localStorage.setItem("liked_tracks", JSON.stringify(likedTracks));
-likeBtn.innerHTML = isLiked(t.videoId) ? ICON_HEART_FILLED : ICON_HEART_OUTLINE;
-updatePlayerLikeIcon();
-};
-row.appendChild(img);
-row.appendChild(info);
-row.appendChild(addBtn);
-row.appendChild(likeBtn);
-target.appendChild(row);
-});
-}
-    function renderLibrary() {
-      var bar = document.getElementById("playlistBar");
-      bar.style.display = "flex";
-      bar.innerHTML = "";
-
-      var likedChip = document.createElement("button");
-      likedChip.className = "pl-chip" + (activePlaylistName === "__LIKED__" ? " active" : "");
-      likedChip.innerText = "Любимые треки (" + likedTracks.length + ")";
-      likedChip.onclick = function() { activePlaylistName = "__LIKED__"; renderLibrary(); };
-      bar.appendChild(likedChip);
-
-      Object.keys(userPlaylists).forEach(function(plName) {
-        var chip = document.createElement("button");
-        chip.className = "pl-chip" + (activePlaylistName === plName ? " active" : "");
-        chip.innerText = plName + " (" + userPlaylists[plName].length + ")";
-        chip.onclick = function() { activePlaylistName = plName; renderLibrary(); };
-        bar.appendChild(chip);
-      });
-
-      var newChip = document.createElement("button");
-      newChip.className = "pl-chip new-pl";
-      newChip.innerText = "+ Плейлист";
-      newChip.onclick = createPlaylist;
-      bar.appendChild(newChip);
-
-      if (activePlaylistName === "__LIKED__") renderTracks(likedTracks, null, true);
-      else renderTracks(userPlaylists[activePlaylistName] || new Array(), null, true);
-    }
-
-    function toggleWaveMode(btn) {
-      waveMode = !waveMode;
-      btn.style.opacity = waveMode ? "1" : "0.45";
-      document.getElementById("waveText").innerText = waveMode ? "Волна: ВКЛ" : "Волна: ВЫКЛ";
-    }
-
-    function selectFromList(list, idx, forceSequential) {
-      var chosen = list.at(idx);
-      if (!chosen) return;
-      if (waveMode && !forceSequential) {
-        queue = [chosen];
-        currentIndex = 0;
-        startPlayback(chosen);
-        preloadWaveTracks(chosen);
-      } else {
-        queue = list.slice();
-        currentIndex = idx;
-        startPlayback(queue.at(currentIndex));
-      }
-    }
-
-    async function preloadWaveTracks(track) {
-      try {
-        var url = "/api/upnext/" + track.videoId +
-          "?artist=" + encodeURIComponent(track.author || "") +
-          "&title=" + encodeURIComponent(track.title || "");
-        var res = await fetch(url);
-        var similar = await res.json();
-        if (similar && similar.length > 0 && currentTrack && currentTrack.videoId === track.videoId) {
-          var fresh = similar.filter(function(s) { return s.videoId !== track.videoId && !playedHistory.has(s.videoId); });
-          queue = [track].concat(fresh.length > 0 ? fresh : similar);
-          currentIndex = 0;
-        }
-      } catch (e) {}
-    }
-
-    function updateMediaSession(track) {
-      if ("mediaSession" in navigator && track) {
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: track.title,
-          artist: track.author,
-          album: "My Spotify",
-          artwork: track.thumbnail ? [{ src: track.thumbnail, sizes: "512x512", type: "image/jpeg" }] : new Array()
-        });
-        navigator.mediaSession.setActionHandler("play", function() { if (player && isReady) player.playVideo(); });
-        navigator.mediaSession.setActionHandler("pause", function() { if (player && isReady) player.pauseVideo(); });
-        navigator.mediaSession.setActionHandler("previoustrack", function() { prevTrack(); });
-        navigator.mediaSession.setActionHandler("nexttrack", function() { playNext(); });
-      }
-    }
-
-    function saveRecent(track) {
-      recentTracks = recentTracks.filter(function(t) { return t.videoId !== track.videoId; });
-      recentTracks.unshift(track);
-      if (recentTracks.length > 10) recentTracks = recentTracks.slice(0, 10);
-      localStorage.setItem("recent_tracks", JSON.stringify(recentTracks));
-    }
-
-    function startPlayback(track) {
-      currentTrack = track;
-      playedHistory.add(track.videoId);
-      saveRecent(track);
-
-      document.getElementById("nowPlaying").innerText = track.title;
-      document.getElementById("nowAuthor").innerText = "Подключение...";
-      document.getElementById("fpTitle").innerText = track.title;
-      document.getElementById("fpAuthor").innerText = track.author;
-
-      if (track.thumbnail) {
-        document.getElementById("playerCover").src = track.thumbnail;
-        document.getElementById("fpCover").src = track.thumbnail;
-      }
-      updatePlayerLikeIcon();
-      updateMediaSession(track);
-
-      if (player && isReady) {
-        player.mute();
-        player.loadVideoById(track.videoId);
-        player.playVideo();
-      } else {
-        pendingTrack = track;
-      }
-    }
-
-    function openAutoPlaylist(pl) {
-      var resultsDiv = document.getElementById("results");
-      resultsDiv.innerHTML = "";
-
-      var header = document.createElement("div");
-      header.className = "pl-view-header";
-
-      var backBtn = document.createElement("button");
-      backBtn.className = "back-btn";
-      backBtn.innerText = "Назад";
-      backBtn.onclick = function() { loadSmartHome(false); };
-
-      var titleSpan = document.createElement("div");
-      titleSpan.style.fontWeight = "700";
-      titleSpan.style.fontSize = "0.9rem";
-      titleSpan.style.flex = "1";
-      titleSpan.style.overflow = "hidden";
-      titleSpan.style.textOverflow = "ellipsis";
-      titleSpan.style.whiteSpace = "nowrap";
-      titleSpan.innerText = pl.title;
-
-      var saveAll = document.createElement("button");
-      saveAll.className = "back-btn";
-      saveAll.style.color = "#1DB954";
-      saveAll.innerText = "В медиатеку";
-      saveAll.onclick = function() {
-        if (!pl.tracks || pl.tracks.length === 0) return;
-        userPlaylists[pl.title] = pl.tracks.slice();
-        localStorage.setItem("user_playlists", JSON.stringify(userPlaylists));
-        saveAll.innerText = "Сохранено";
-      };
-
-      var playAll = document.createElement("button");
-      playAll.className = "play-all-btn";
-      playAll.innerHTML = ICON_PLAY_SM;
-      playAll.onclick = function() {
-        if (pl.tracks && pl.tracks.length > 0) selectFromList(pl.tracks, 0, true);
-      };
-
-      header.appendChild(backBtn);
-      header.appendChild(titleSpan);
-      header.appendChild(saveAll);
-      header.appendChild(playAll);
-      resultsDiv.appendChild(header);
-
-      var listBox = document.createElement("div");
-      resultsDiv.appendChild(listBox);
-      renderTracks(pl.tracks, listBox, true);
-    }
-
-    function switchTab(tab, el) {
-      currentTab = tab;
-      document.querySelectorAll(".nav-item").forEach(function(n) { n.classList.remove("active"); });
-      el.classList.add("active");
-
-      var searchBox = document.getElementById("searchContainer");
-      var plBar = document.getElementById("playlistBar");
-      var title = document.getElementById("pageTitle");
-
-      if (tab === "home") {
-        searchBox.style.display = "none";
-        plBar.style.display = "none";
-        title.innerText = "Главная";
-        loadSmartHome(false);
-      } else if (tab === "search") {
-        searchBox.style.display = "block";
-        plBar.style.display = "none";
-        title.innerText = "Поиск";
-        document.getElementById("results").innerHTML = "";
-        document.getElementById("searchInput").focus();
-      } else if (tab === "library") {
-        searchBox.style.display = "none";
-        title.innerText = "Моя медиатека";
-        renderLibrary();
-      }
-    }
-
-    async function loadSmartHome(forceRefresh) {
-      var resultsDiv = document.getElementById("results");
-      resultsDiv.innerHTML = "";
-
-      var hMixes = document.createElement("div");
-      hMixes.className = "section-title";
-      hMixes.innerHTML = "<span>Специально для тебя</span><span style='font-size:0.78rem;color:#1DB954;cursor:pointer;' onclick='loadSmartHome(true)'>Обновить</span>";
-      resultsDiv.appendChild(hMixes);
-
-      var grid = document.createElement("div");
-      grid.className = "auto-grid";
-      resultsDiv.appendChild(grid);
-
-      var artistPool = new Array();
-      likedTracks.concat(recentTracks).forEach(function(t) {
-        if (t && t.author && t.author !== "Исполнитель" && artistPool.indexOf(t.author) === -1) {
-          artistPool.push(t.author);
-        }
-      });
-      var seedsParam = artistPool.slice(0, 8).join(",");
-
-      var todayKey = new Date().toISOString().slice(0, 10);
-      var savedDate = localStorage.getItem("daily_mixes_date");
-      var savedMixes = localStorage.getItem("daily_mixes_data");
-
-      if (!forceRefresh && savedDate === todayKey && savedMixes) {
-        try {
-          cachedAutoPlaylists = JSON.parse(savedMixes);
-        } catch (e) {
-          cachedAutoPlaylists = null;
-        }
-      } else if (savedDate !== todayKey) {
-        cachedAutoPlaylists = null;
-      }
-
-      if (!cachedAutoPlaylists || forceRefresh) {
-        grid.innerHTML = "<div style='grid-column:1/-1;color:#b3b3b3;font-size:0.85rem;padding:1rem 0;text-align:center;'>Собираю персональные подборки дня...</div>";
-        try {
-          var resPl = await fetch("/api/mood-playlists?seeds=" + encodeURIComponent(seedsParam));
-          cachedAutoPlaylists = await resPl.json();
-          if (cachedAutoPlaylists && cachedAutoPlaylists.length > 0) {
-            localStorage.setItem("daily_mixes_date", todayKey);
-            localStorage.setItem("daily_mixes_data", JSON.stringify(cachedAutoPlaylists));
-          }
-        } catch (e) { cachedAutoPlaylists = new Array(); }
-      }
-
-      grid.innerHTML = "";
-      (cachedAutoPlaylists || new Array()).forEach(function(pl) {
-        var card = document.createElement("div");
-        card.className = "auto-card";
-        card.style.background = pl.gradient;
-        card.onclick = function() { openAutoPlaylist(pl); };
-
-        var tEl = document.createElement("div");
-        tEl.className = "auto-card-title";
-        tEl.innerText = pl.title;
-
-        var sEl = document.createElement("div");
-        sEl.className = "auto-card-sub";
-sEl.innerText = pl.subtitle;
-card.appendChild(tEl);
-card.appendChild(sEl);
-if (pl.cover) {
-var img = document.createElement("img");
-img.className = "auto-card-img";
-img.src = pl.cover;
-card.appendChild(img);
-}
-grid.appendChild(card);
-});
-if (recentTracks.length > 0) {
-var hRecent = document.createElement("div");
-hRecent.className = "section-title";
-hRecent.innerText = "Недавно прослушанное";
-resultsDiv.appendChild(hRecent);
-var row = document.createElement("div");
-row.className = "recent-row";
-recentTracks.forEach(function(t, idx) {
-var card = document.createElement("div");
-card.className = "recent-card";
-card.onclick = function() { selectFromList(recentTracks, idx); };
-var img = document.createElement("img");
-img.src = t.thumbnail || "";
-var cTitle = document.createElement("div");
-cTitle.className = "recent-card-title";
-cTitle.innerText = t.title;
-var cAuthor = document.createElement("div");
-cAuthor.className = "recent-card-author";
-cAuthor.innerText = t.author;
-card.appendChild(img);
-card.appendChild(cTitle);
-card.appendChild(cAuthor);
-row.appendChild(card);
-});
-resultsDiv.appendChild(row);
-}
-var hTrend = document.createElement("div");
-hTrend.className = "section-title";
-hTrend.innerText = "Популярное сейчас";
-resultsDiv.appendChild(hTrend);
-var trendBox = document.createElement("div");
-resultsDiv.appendChild(trendBox);
-try {
-var res = await fetch("/api/home");
-var tracks = await res.json();
-if (currentTab === "home") renderTracks(tracks, trendBox);
-} catch (e) {}
-}
-var input = document.getElementById("searchInput");
-var clearBtn = document.getElementById("clearBtn");
-var timeout = null;
-var currentController = null;
-async function performSearch(query) {
-var q = query.trim();
-if (!q) { document.getElementById("results").innerHTML = ""; return; }
-if (currentController) currentController.abort();
-currentController = new AbortController();
-showStatus("Поиск...");
-try {
-var res = await fetch("/api/search?q=" + encodeURIComponent(q), { signal: currentController.signal });
-var tracks = await res.json();
-if (currentTab === "search" && input.value.trim() !== q) return;
-renderTracks(tracks);
-} catch (e) {
-if (e.name !== "AbortError") showStatus("Ошибка поиска");
-}
-}
-input.addEventListener("input", function() {
-clearBtn.style.display = input.value ? "block" : "none";
-clearTimeout(timeout);
-timeout = setTimeout(function() { performSearch(input.value); }, 500);
-});
-clearBtn.addEventListener("click", function() {
-if (currentController) currentController.abort();
-input.value = "";
-clearBtn.style.display = "none";
-document.getElementById("results").innerHTML = "";
-});
-loadSmartHome(false);
-
-
