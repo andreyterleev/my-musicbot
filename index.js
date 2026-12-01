@@ -1,6 +1,6 @@
 import express from "express";
-import { Bot, InlineKeyboard, InputFile } from "grammy";
-import ytSearch from "yt-search";
+import { Bot } from "grammy";
+import YTMusic from "ytmusic-api";
 import { createRequire } from "module";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -17,44 +17,52 @@ const PORT = process.env.PORT || 3000;
 const bot = new Bot(BOT_TOKEN);
 const app = express();
 
-// 1. Раздаем интерфейс Mini App из папки public
+// Инициализируем API YouTube Music (только музыка, без видео!)
+const ytmusic = new YTMusic();
+await ytmusic.initialize();
+
 app.use(express.static(path.join(__dirname, "public")));
 
-// 2. Проверка жизни сервера (для Render и UptimeRobot)
 app.get("/health", (req, res) => {
   res.status(200).send("OK");
 });
 
-// 3. Умный музыкальный поиск для Mini App (как в Spotify)
+// Поиск СТРОГО по песням из каталога YouTube Music
 app.get("/api/search", async (req, res) => {
   try {
     const query = req.query.q?.trim();
     if (!query) return res.json();
 
-    // Ищем с акцентом на музыку/аудио, чтобы отсеять мультики и длинные видео
-    const result = await ytSearch(`${query} audio`);
-    const qLower = query.toLowerCase();
+    // searchSongs возвращает ТОЛЬКО официальные аудио-треки
+    const songs = await ytmusic.searchSongs(query);
 
-    const tracks = (result.videos ||)
-      // Оставляем треки длиной от 30 секунд до 15 минут
-      .filter((v) => v.seconds >= 30 && v.seconds <= 900)
-      // Поднимаем наверх точные совпадения по названию, затем сортируем по популярности (просмотрам)
-      .sort((a, b) => {
-        const aMatch = a.title.toLowerCase().includes(qLower) ? 1 : 0;
-        const bMatch = b.title.toLowerCase().includes(qLower) ? 1 : 0;
-        if (aMatch !== bMatch) return bMatch - aMatch;
-        return (b.views || 0) - (a.views || 0);
-      })
-      .slice(0, 15);
+    const tracks = songs.slice(0, 15).map((song) => {
+      // Форматируем длительность из секунд в ММ:СС
+      const mins = Math.floor((song.duration || 0) / 60);
+      const secs = String((song.duration || 0) % 60).padStart(2, "0");
+      const timestamp = song.duration ? `${mins}:${secs}` : "";
+
+      // Берем самую качественную квадратную обложку альбома
+      const thumbnails = song.thumbnails ||;
+      const bestThumb = thumbnails[thumbnails.length - 1]?.url || "";
+
+      return {
+        videoId: song.videoId,
+        title: song.name,
+        author: song.artist?.name || "Исполнитель",
+        timestamp,
+        thumbnail: bestThumb,
+      };
+    });
 
     res.json(tracks);
   } catch (error) {
-    console.error("Ошибка поиска API:", error);
+    console.error("Ошибка поиска YTMusic:", error);
     res.status(500).json({ error: "Search failed" });
   }
 });
 
-// 4. API стриминга аудио в Mini App
+// Потоковое воспроизведение студийного аудио
 app.get("/api/stream/:videoId", (req, res) => {
   try {
     const url = `https://youtube.com{req.params.videoId}`;
@@ -69,82 +77,16 @@ app.get("/api/stream/:videoId", (req, res) => {
   }
 });
 
-// 5. Обычный чат-бот (поиск и скачивание MP3 в чат)
-const trackCache = new Map();
-
 bot.command("start", async (ctx) => {
   await ctx.reply(
-    "Привет! 🎧 Нажми кнопку меню слева внизу, чтобы открыть плеер в стиле Spotify, или просто напиши название трека прямо сюда!"
+    "Привет! 🎧 Нажми кнопку меню слева внизу, чтобы открыть плеер в стиле Spotify!"
   );
-});
-
-bot.on("message:text", async (ctx) => {
-  const query = ctx.message.text.trim();
-  if (!query || query.startsWith("/")) return;
-
-  const statusMsg = await ctx.reply("🔎 Ищу треки...");
-  try {
-    const searchResult = await ytSearch(`${query} audio`);
-    const videos = (searchResult?.videos ||).filter((v) => v.seconds >= 30 && v.seconds <= 900).slice(0, 5);
-    if (videos.length === 0) {
-      await ctx.api.editMessageText(ctx.chat.id, statusMsg.message_id, "😔 Ничего не нашёл.");
-      return;
-    }
-
-    const keyboard = new InlineKeyboard();
-    videos.forEach((video) => {
-      trackCache.set(video.videoId, {
-        title: video.title,
-        author: video.author?.name || "Неизвестный исполнитель",
-        duration: video.seconds || 0,
-        url: video.url,
-      });
-      const duration = video.timestamp ? `[${video.timestamp}] ` : "";
-      keyboard.text(`🎵 ${duration}${video.title}`.slice(0, 60), `dl:${video.videoId}`).row();
-    });
-
-    await ctx.api.editMessageText(
-      ctx.chat.id,
-      statusMsg.message_id,
-      `🎧 Результаты по запросу «${query}»:`,
-      { reply_markup: keyboard }
-    );
-  } catch (error) {
-    await ctx.api.editMessageText(ctx.chat.id, statusMsg.message_id, "Ошибка при поиске.");
-  }
-});
-
-bot.callbackQuery(/^dl:(.+)$/, async (ctx) => {
-  const videoId = ctx.match;
-  const track = trackCache.get(videoId);
-  const url = track?.url || `https://youtube.com{videoId}`;
-
-  await ctx.answerCallbackQuery({ text: "Загружаю трек..." });
-  const loadingMsg = await ctx.reply("⏳ Скачиваю аудио...");
-
-  try {
-    const audioStream = ytdl(url, { filter: "audioonly", quality: "highestaudio" });
-    await ctx.replyWithAudio(new InputFile(audioStream, `${track?.title || "track"}.mp3`), {
-      title: track?.title || "Аудиозапись",
-      performer: track?.author || "@my_musicmega_bot",
-      duration: track?.duration || undefined,
-    });
-    await ctx.api.deleteMessage(ctx.chat.id, loadingMsg.message_id).catch(() => {});
-  } catch (error) {
-    await ctx.api.editMessageText(
-      ctx.chat.id,
-      loadingMsg.message_id,
-      "❌ Не удалось скачать трек (ограничение YouTube)."
-    );
-  }
 });
 
 bot.catch((err) => console.error("Ошибка бота:", err));
 
-// Запуск веб-сервера на порту Render и запуск бота
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Сервер Mini App запущен на порту ${PORT}`);
+  console.log(`Сервер YouTube Music запущен на порту ${PORT}`);
 });
 
 bot.start();
-console.log("Музыкальный бот-плеер запущен!");
