@@ -43,13 +43,14 @@
     .track-author { font-size: 13px; color: #b3b3b3; margin-top: 4px; }
     .status-text { color: #b3b3b3; text-align: center; margin-top: 24px; font-size: 14px; }
     
-    /* Плеер YouTube внутри экрана с минимальной прозрачностью, чтобы браузер не блокировал звук */
+    /* Плеер убран за пределы экрана — остаётся только чистый звук */
     #yt-box {
-      position: fixed; bottom: 85px; right: 16px;
-      width: 120px; height: 68px;
-      border-radius: 8px; overflow: hidden;
-      opacity: 0.05; pointer-events: none;
-      z-index: 5;
+      position: fixed;
+      left: -9999px;
+      top: -9999px;
+      width: 200px;
+      height: 200px;
+      pointer-events: none;
     }
 
     /* Кастомный плеер в стиле Spotify */
@@ -98,11 +99,10 @@
       window.Telegram.WebApp.expand();
     }
 
-    // Точный URL с ://youtube.com без редиректов
     const tag = document.createElement("script");
     tag.src = "https://" + "://youtube.com" + "/iframe_api";
     tag.onerror = () => {
-      document.getElementById("nowPlaying").innerText = "❌ Нет доступа к YouTube (включи VPN)";
+      document.getElementById("nowPlaying").innerText = "❌ Нет доступа к YouTube";
     };
     document.head.appendChild(tag);
 
@@ -113,8 +113,8 @@
 
     window.onYouTubeIframeAPIReady = function() {
       player = new YT.Player("ytPlayer", {
-        height: "68",
-        width: "120",
+        height: "200",
+        width: "200",
         playerVars: {
           autoplay: 1,
           controls: 0,
