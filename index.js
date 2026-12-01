@@ -19,7 +19,6 @@ await ytmusic.initialize();
 
 app.use(express.static(path.join(__dirname, "public")));
 
-// Генерация валидного PNG 512x512 фирменного зелёного цвета Spotify (#1DB954)
 function createSolidPng(width, height, r, g, b) {
   const rowSize = width * 4 + 1;
   const raw = Buffer.alloc(rowSize * height);
@@ -83,7 +82,7 @@ app.get("/health", (req, res) => {
   res.status(200).send("OK");
 });
 
-function formatSongs(songs) {
+function formatSongs(songs, limit = 15) {
   const list = Array.isArray(songs) ? songs : new Array();
   return list
     .filter((song) => {
@@ -95,7 +94,7 @@ function formatSongs(songs) {
         !titleLower.includes("выпуск");
       return song.videoId && dur >= 30 && dur <= 720 && isNotMovie;
     })
-    .slice(0, 15)
+    .slice(0, limit)
     .map((song) => {
       const mins = Math.floor((song.duration || 0) / 60);
       const secs = String((song.duration || 0) % 60).padStart(2, "0");
@@ -112,6 +111,17 @@ function formatSongs(songs) {
         thumbnail: bestThumb,
       };
     });
+}
+
+function shuffleArray(arr) {
+  const copy = arr.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
 }
 
 app.get("/api/search", async (req, res) => {
@@ -139,19 +149,82 @@ app.get("/api/home", async (req, res) => {
   }
 });
 
+// Авто-плейлисты для главной страницы: 1 хайп недели + 3 микса под настроение
+app.get("/api/mood-playlists", async (req, res) => {
+  try {
+    const seed = (req.query.seed || "").trim();
+
+    const configs = [
+      {
+        id: "hype_week",
+        title: "🔥 Хайп недели",
+        subtitle: "Главные новинки и тренды последних дней",
+        gradient: "linear-gradient(135deg, #e13300 0%, #8b1a00 100%)",
+        query: "новинки музыки 2026 тренды тикток хиты недели"
+      },
+      {
+        id: "mood_energy",
+        title: "⚡ Драйв и Энергия",
+        subtitle: "Бодрый бит в дорогу и на тренировку",
+        gradient: "linear-gradient(135deg, #1DB954 0%, #0d5c28 100%)",
+        query: "энергичный рэп фонк клубные хиты"
+      },
+      {
+        id: "mood_chill",
+        title: "🌙 Ночной Чилл",
+        subtitle: "Атмосферные треки для спокойного вечера",
+        gradient: "linear-gradient(135deg, #4b38b5 0%, #1d154a 100%)",
+        query: "спокойный русский инди лоуфай лирика"
+      },
+      {
+        id: "mood_vibe",
+        title: seed ? `🎧 Микс: ${seed}` : "🎧 Микс дня",
+        subtitle: seed ? `Вайб на основе твоих вкусов` : "Свежие открытия под твоё настроение",
+        gradient: "linear-gradient(135deg, #d81b60 0%, #5c0a28 100%)",
+        query: seed ? `${seed} похожие треки андерграунд` : "популярный русский альт поп хиты"
+      }
+    ];
+
+    const playlists = await Promise.all(
+      configs.map(async (cfg) => {
+        try {
+          const rawSongs = await ytmusic.searchSongs(cfg.query);
+          const tracks = shuffleArray(formatSongs(rawSongs, 15)).slice(0, 12);
+          return {
+            id: cfg.id,
+            title: cfg.title,
+            subtitle: cfg.subtitle,
+            gradient: cfg.gradient,
+            cover: tracks.length > 0 ? tracks.at(0).thumbnail : "",
+            tracks
+          };
+        } catch (e) {
+          return {
+            id: cfg.id,
+            title: cfg.title,
+            subtitle: cfg.subtitle,
+            gradient: cfg.gradient,
+            cover: "",
+            tracks: new Array()
+          };
+        }
+      })
+    );
+
+    res.json(playlists);
+  } catch (error) {
+    console.error("Ошибка авто-плейлистов:", error);
+    res.json(new Array());
+  }
+});
+
 app.get("/api/for-you", async (req, res) => {
   try {
     const seed = (req.query.seed || "").trim();
     if (!seed) return res.json(new Array());
 
     const songs = await ytmusic.searchSongs(`${seed} похожие треки`);
-    const formatted = formatSongs(songs);
-    for (let i = formatted.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const tmp = formatted[i];
-      formatted[i] = formatted[j];
-      formatted[j] = tmp;
-    }
+    const formatted = shuffleArray(formatSongs(songs));
     res.json(formatted.slice(0, 10));
   } catch (error) {
     res.json(new Array());
@@ -196,14 +269,7 @@ app.get("/api/upnext/:videoId", async (req, res) => {
       } catch (e) {}
     }
 
-    for (let i = combined.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const temp = combined[i];
-      combined[i] = combined[j];
-      combined[j] = temp;
-    }
-
-    res.json(combined.slice(0, 12));
+    res.json(shuffleArray(combined).slice(0, 12));
   } catch (error) {
     console.error("Ошибка рекомендаций:", error);
     res.json(new Array());
@@ -248,7 +314,7 @@ bot.command("start", async (ctx) => {
 bot.catch((err) => console.error("Ошибка бота:", err));
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Сервер Spotify 4.2 с PNG-иконкой запущен на порту ${PORT}`);
+  console.log(`Сервер Spotify 5.0 (Авто-плейлисты) запущен на порту ${PORT}`);
 });
 
 bot.start();
