@@ -53,6 +53,7 @@ function formatSongs(songs) {
     });
 }
 
+// 1. Поиск треков (или всех хитов конкретного исполнителя)
 app.get("/api/search", async (req, res) => {
   try {
     const query = req.query.q?.trim();
@@ -66,6 +67,7 @@ app.get("/api/search", async (req, res) => {
   }
 });
 
+// 2. Главная страница (рекомендации)
 app.get("/api/home", async (req, res) => {
   try {
     const queries = ["популярные треки 2026", "хиты русской музыки", "top global hits"];
@@ -78,6 +80,7 @@ app.get("/api/home", async (req, res) => {
   }
 });
 
+// 3. Бесконечная волна (похожие треки)
 app.get("/api/upnext/:videoId", async (req, res) => {
   try {
     const { videoId } = req.params;
@@ -106,6 +109,23 @@ app.get("/api/upnext/:videoId", async (req, res) => {
   }
 });
 
+// 4. Текст песни (Караоке) для текущего трека
+app.get("/api/lyrics/:videoId", async (req, res) => {
+  try {
+    const { videoId } = req.params;
+    const lyrics = await ytmusic.getLyrics(videoId);
+    if (Array.isArray(lyrics) && lyrics.length > 0) {
+      res.json({ lyrics: lyrics.join("\n") });
+    } else if (typeof lyrics === "string" && lyrics.trim()) {
+      res.json({ lyrics: lyrics });
+    } else {
+      res.json({ lyrics: "Текст для этого трека пока не добавлен в базу." });
+    }
+  } catch (error) {
+    res.json({ lyrics: "Не удалось загрузить текст песни." });
+  }
+});
+
 bot.command("start", async (ctx) => {
   const myDomain = "my-musicbot-q0oo." + "onrender.com";
   const siteUrl = "https://" + myDomain;
@@ -113,7 +133,7 @@ bot.command("start", async (ctx) => {
   await ctx.reply(
     "🎧 *Твой личный Spotify готов!*\n\n" +
     "• Нажми кнопку *«Открыть плеер»* слева внизу, чтобы слушать прямо в Telegram.\n" +
-    "• Или открой плеер в браузере (включи в меню браузера *«Версия для ПК»*, чтобы музыка играла с выключенным экраном):",
+    "• Или открой плеер в браузере (включи *«Версия для ПК»*, чтобы слушать с выключенным экраном):",
     {
       parse_mode: "Markdown",
       reply_markup: {
@@ -128,7 +148,7 @@ bot.command("start", async (ctx) => {
 bot.catch((err) => console.error("Ошибка бота:", err));
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Сервер Spotify 2.0 запущен на порту ${PORT}`);
+  console.log(`Сервер Spotify 3.0 запущен на порту ${PORT}`);
 });
 
 bot.start();
