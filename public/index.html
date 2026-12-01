@@ -87,7 +87,6 @@
   </div>
 
   <script>
-    // Безопасная инициализация Telegram WebApp (чтобы скрипт не падал даже при открытии в обычном браузере)
     if (window.Telegram && window.Telegram.WebApp) {
       window.Telegram.WebApp.expand();
     }
@@ -99,6 +98,7 @@
     const nowPlaying = document.getElementById("nowPlaying");
 
     let timeout = null;
+    let currentController = null;
 
     async function performSearch(query) {
       const q = query.trim();
@@ -107,15 +107,24 @@
         return;
       }
 
-      resultsDiv.innerHTML = "<div class='status-text'>🔎 Ищу треки...</div>";
+      if (currentController) {
+        currentController.abort();
+      }
+      currentController = new AbortController();
+
+      resultsDiv.innerHTML = "<div class='status-text'>🔎 Ищу лучшие треки...</div>";
 
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, {
+          signal: currentController.signal,
+        });
         if (!res.ok) throw new Error("Ошибка сервера");
         const tracks = await res.json();
 
+        if (input.value.trim() !== q) return;
+
         if (!tracks || tracks.length === 0) {
-          resultsDiv.innerHTML = "<div class='status-text'>😔 Ничего не найдено</div>";
+          resultsDiv.innerHTML = "<div class='status-text'>😔 Треки не найдены</div>";
           return;
         }
 
@@ -126,36 +135,35 @@
               <img src="${t.thumbnail || ''}" alt="" />
               <div class="track-info">
                 <div class="track-title">${t.title}</div>
-                <div class="track-author">${t.author?.name || t.author || "YouTube"} • ${t.timestamp || ""}</div>
+                <div class="track-author">${t.author?.name || t.author || "Исполнитель"} • ${t.timestamp || ""}</div>
               </div>
             </div>
           `;
         }).join("");
       } catch (e) {
+        if (e.name === "AbortError") return;
         resultsDiv.innerHTML = "<div class='status-text'>❌ Ошибка при поиске. Попробуй ещё раз.</div>";
       }
     }
 
-    // 1. Живой поиск при вводе букв (как в Spotify)
     input.addEventListener("input", () => {
       clearBtn.style.display = input.value ? "block" : "none";
       clearTimeout(timeout);
       timeout = setTimeout(() => {
         performSearch(input.value);
-      }, 400); // Ищет через 0.4 сек после остановки печати
+      }, 600);
     });
 
-    // 2. Мгновенный поиск при нажатии Enter
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         clearTimeout(timeout);
-        input.blur(); // Скрывает клавиатуру на телефоне
+        input.blur();
         performSearch(input.value);
       }
     });
 
-    // Кнопка очистки поля (крестик)
     clearBtn.addEventListener("click", () => {
+      if (currentController) currentController.abort();
       input.value = "";
       clearBtn.style.display = "none";
       resultsDiv.innerHTML = "";
