@@ -22,7 +22,6 @@ app.get("/health", (req, res) => {
   res.status(200).send("OK");
 });
 
-// Вспомогательная функция форматирования треков
 function formatSongs(songs) {
   const list = Array.isArray(songs) ? songs : new Array();
   return list
@@ -54,7 +53,6 @@ function formatSongs(songs) {
     });
 }
 
-// 1. Поиск треков
 app.get("/api/search", async (req, res) => {
   try {
     const query = req.query.q?.trim();
@@ -68,7 +66,6 @@ app.get("/api/search", async (req, res) => {
   }
 });
 
-// 2. Главная страница (подборка хитов при открытии)
 app.get("/api/home", async (req, res) => {
   try {
     const queries = ["популярные треки 2026", "хиты русской музыки", "top global hits"];
@@ -81,7 +78,6 @@ app.get("/api/home", async (req, res) => {
   }
 });
 
-// 3. Умная «Моя волна» (похожие треки на основе текущего)
 app.get("/api/upnext/:videoId", async (req, res) => {
   try {
     const { videoId } = req.params;
@@ -111,7 +107,20 @@ app.get("/api/upnext/:videoId", async (req, res) => {
 });
 
 bot.command("start", async (ctx) => {
-  await ctx.reply("Привет! 🎧 Нажми кнопку меню слева внизу, чтобы открыть свой Spotify!");
+  const siteUrl = "https://onrender.com";
+  await ctx.reply(
+    "🎧 *Твой личный Spotify готов!*\n\n" +
+    "• Нажми кнопку *«Открыть плеер»* слева внизу, чтобы слушать прямо в Telegram.\n" +
+    "• Или открой плеер в браузере (включи в меню браузера *«Версия для ПК»*, чтобы музыка играла с выключенным экраном):",
+    {
+      parse_mode: "Markdown",
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: "🌐 Открыть сайт плеера (для фона)", url: siteUrl }]
+        ]
+      }
+    }
+  );
 });
 
 bot.catch((err) => console.error("Ошибка бота:", err));
