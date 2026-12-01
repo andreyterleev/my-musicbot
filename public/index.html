@@ -56,12 +56,12 @@
 
     #yt-box {
       position: fixed;
-      top: 0;
-      right: 0;
+      bottom: 0;
+      left: 0;
       width: 200px;
-      height: 200px;
-      opacity: 0.01;
-      z-index: 5;
+      height: 150px;
+      opacity: 1;
+      z-index: 1;
       overflow: hidden;
     }
 
@@ -172,6 +172,7 @@
     var isReady = false;
     var pendingTrack = null;
     var progressTimer = null;
+    var audioUnlocked = false;
 
     var currentTab = "home";
     var displayedTracks = new Array();
@@ -182,16 +183,25 @@
     var savedData = localStorage.getItem("liked_tracks");
     var likedTracks = savedData ? JSON.parse(savedData) : new Array();
 
+    document.addEventListener("touchstart", function() {
+      if (!audioUnlocked && player && isReady) {
+        audioUnlocked = true;
+        player.unMute();
+        player.setVolume(100);
+      }
+    }, { passive: true });
+
     window.onYouTubeIframeAPIReady = function() {
       player = new YT.Player("ytPlayer", {
-        height: "200",
+        height: "150",
         width: "200",
         playerVars: {
           autoplay: 1,
           controls: 0,
           playsinline: 1,
           rel: 0,
-          enablejsapi: 1
+          enablejsapi: 1,
+          origin: window.location.origin
         },
         events: {
           onReady: function() {
@@ -211,6 +221,8 @@
               startProgress();
             } else if (e.data === YT.PlayerState.BUFFERING) {
               btn.innerText = "⏳";
+            } else if (e.data === YT.PlayerState.CUED) {
+              player.playVideo();
             } else if (e.data === YT.PlayerState.ENDED) {
               if (isRepeat) {
                 player.seekTo(0);
@@ -257,6 +269,8 @@
     }
     document.getElementById("playPauseBtn").addEventListener("click", function() {
       if (!player || !isReady || !currentTrack) return;
+      player.unMute();
+      player.setVolume(100);
       var state = player.getPlayerState();
       if (state === YT.PlayerState.PLAYING) player.pauseVideo();
       else player.playVideo();
@@ -419,6 +433,11 @@
         player.setVolume(100);
         player.loadVideoById(track.videoId);
         player.playVideo();
+        setTimeout(function() {
+          if (player && player.getPlayerState && player.getPlayerState() !== YT.PlayerState.PLAYING) {
+            player.playVideo();
+          }
+        }, 400);
       } else {
         pendingTrack = track;
       }
