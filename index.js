@@ -25,14 +25,31 @@ app.get("/health", (req, res) => {
   res.status(200).send("OK");
 });
 
-// 3. API поиска музыки для Mini App
+// 3. Умный музыкальный поиск для Mini App (как в Spotify)
 app.get("/api/search", async (req, res) => {
   try {
     const query = req.query.q?.trim();
-    if (!query) return res.json([]);
-    const result = await ytSearch(query);
-    res.json(result.videos.slice(0, 10));
+    if (!query) return res.json();
+
+    // Ищем с акцентом на музыку/аудио, чтобы отсеять мультики и длинные видео
+    const result = await ytSearch(`${query} audio`);
+    const qLower = query.toLowerCase();
+
+    const tracks = (result.videos ||)
+      // Оставляем треки длиной от 30 секунд до 15 минут
+      .filter((v) => v.seconds >= 30 && v.seconds <= 900)
+      // Поднимаем наверх точные совпадения по названию, затем сортируем по популярности (просмотрам)
+      .sort((a, b) => {
+        const aMatch = a.title.toLowerCase().includes(qLower) ? 1 : 0;
+        const bMatch = b.title.toLowerCase().includes(qLower) ? 1 : 0;
+        if (aMatch !== bMatch) return bMatch - aMatch;
+        return (b.views || 0) - (a.views || 0);
+      })
+      .slice(0, 15);
+
+    res.json(tracks);
   } catch (error) {
+    console.error("Ошибка поиска API:", error);
     res.status(500).json({ error: "Search failed" });
   }
 });
@@ -42,9 +59,13 @@ app.get("/api/stream/:videoId", (req, res) => {
   try {
     const url = `https://youtube.com{req.params.videoId}`;
     res.setHeader("Content-Type", "audio/mpeg");
-    ytdl(url, { filter: "audioonly", quality: "highestaudio" }).pipe(res);
+    const stream = ytdl(url, { filter: "audioonly", quality: "highestaudio" });
+    stream.on("error", () => {
+      if (!res.headersSent) res.status(500).end();
+    });
+    stream.pipe(res);
   } catch (error) {
-    res.status(500).end();
+    if (!res.headersSent) res.status(500).end();
   }
 });
 
@@ -63,8 +84,8 @@ bot.on("message:text", async (ctx) => {
 
   const statusMsg = await ctx.reply("🔎 Ищу треки...");
   try {
-    const searchResult = await ytSearch(query);
-    const videos = searchResult?.videos?.slice(0, 5) || [];
+    const searchResult = await ytSearch(`${query} audio`);
+    const videos = (searchResult?.videos ||).filter((v) => v.seconds >= 30 && v.seconds <= 900).slice(0, 5);
     if (videos.length === 0) {
       await ctx.api.editMessageText(ctx.chat.id, statusMsg.message_id, "😔 Ничего не нашёл.");
       return;
@@ -94,7 +115,7 @@ bot.on("message:text", async (ctx) => {
 });
 
 bot.callbackQuery(/^dl:(.+)$/, async (ctx) => {
-  const videoId = ctx.match[1];
+  const videoId = ctx.match;
   const track = trackCache.get(videoId);
   const url = track?.url || `https://youtube.com{videoId}`;
 
