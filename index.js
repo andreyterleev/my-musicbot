@@ -27,7 +27,7 @@ function formatSongs(songs) {
   return list
     .filter((song) => {
       const dur = song.duration || 0;
-      const titleLower = (song.name || "").toLowerCase();
+      const titleLower = (song.name || song.title || "").toLowerCase();
       const isNotMovie =
         !titleLower.includes("фильм") &&
         !titleLower.includes("серия") &&
@@ -45,15 +45,15 @@ function formatSongs(songs) {
 
       return {
         videoId: song.videoId,
-        title: song.name,
-        author: song.artist?.name || "Исполнитель",
+        title: song.name || song.title,
+        author: song.artist?.name || song.artists?.name || "Исполнитель",
         timestamp,
         thumbnail: bestThumb,
       };
     });
 }
 
-// 1. Поиск треков (или всех хитов конкретного исполнителя)
+// 1. Поиск треков
 app.get("/api/search", async (req, res) => {
   try {
     const query = req.query.q?.trim();
@@ -67,7 +67,7 @@ app.get("/api/search", async (req, res) => {
   }
 });
 
-// 2. Главная страница (рекомендации)
+// 2. Главная страница (подборка хитов)
 app.get("/api/home", async (req, res) => {
   try {
     const queries = ["популярные треки 2026", "хиты русской музыки", "top global hits"];
@@ -80,36 +80,63 @@ app.get("/api/home", async (req, res) => {
   }
 });
 
-// 3. Бесконечная волна (похожие треки)
+// 3. Умный радио-подбор похожих треков по вайбу и жанру (как в Spotify)
 app.get("/api/upnext/:videoId", async (req, res) => {
   try {
     const { videoId } = req.params;
-    const related = await ytmusic.getUpNexts(videoId);
-    const list = Array.isArray(related) ? related : new Array();
+    const artist = (req.query.artist || "").trim();
+    const title = (req.query.title || "").trim();
 
-    const formatted = list
-      .filter((item) => item.videoId && item.videoId !== videoId)
-      .slice(0, 10)
-      .map((item) => {
-        const thumbs = Array.isArray(item.thumbnails) ? item.thumbnails : new Array();
-        const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
-        return {
-          videoId: item.videoId,
-          title: item.title || "Рекомендация",
-          author: item.artists?.name || item.artist?.name || "Похожий трек",
-          timestamp: "",
-          thumbnail: bestThumb,
-        };
+    let combined = new Array();
+
+    // Шаг А: Берем официальную радио-волну YouTube Music по ID трека
+    try {
+      const related = await ytmusic.getUpNexts(videoId);
+      const list = Array.isArray(related) ? related : new Array();
+      list.forEach((item) => {
+        if (item.videoId && item.videoId !== videoId) {
+          const thumbs = Array.isArray(item.thumbnails) ? item.thumbnails : new Array();
+          const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
+          combined.push({
+            videoId: item.videoId,
+            title: item.title || "Рекомендация",
+            author: item.artists?.name || item.artist?.name || "Похожий трек",
+            timestamp: "",
+            thumbnail: bestThumb,
+          });
+        }
       });
+    } catch (e) {}
 
-    res.json(formatted);
+    // Шаг Б: Если радио-волна дала мало треков, добавляем треки из того же вайба/сцены
+    if (combined.length < 6 && artist) {
+      try {
+        const vibeSongs = await ytmusic.searchSongs(`${artist} ${title} похожие треки`);
+        const formattedVibe = formatSongs(vibeSongs);
+        formattedVibe.forEach((v) => {
+          if (v.videoId !== videoId && !combined.some((c) => c.videoId === v.videoId)) {
+            combined.push(v);
+          }
+        });
+      } catch (e) {}
+    }
+
+    // Шаг В: Перемешиваем рекомендации, чтобы каждый запуск волны был уникальным
+    for (let i = combined.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const temp = combined[i];
+      combined[i] = combined[j];
+      combined[j] = temp;
+    }
+
+    res.json(combined.slice(0, 12));
   } catch (error) {
     console.error("Ошибка рекомендаций:", error);
     res.json(new Array());
   }
 });
 
-// 4. Текст песни (Караоке) для текущего трека
+// 4. Текст песни (Караоке)
 app.get("/api/lyrics/:videoId", async (req, res) => {
   try {
     const { videoId } = req.params;
@@ -148,7 +175,7 @@ bot.command("start", async (ctx) => {
 bot.catch((err) => console.error("Ошибка бота:", err));
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Сервер Spotify 3.0 запущен на порту ${PORT}`);
+  console.log(`Сервер Spotify 3.1 (Умная волна) запущен на порту ${PORT}`);
 });
 
 bot.start();
