@@ -4,8 +4,8 @@
   "main": "index.js",
   "type": "module",
   "dependencies": {
-    "soundcloud-scraper": "^5.0.6",
-    "express": "^4.21.2",
-    "grammy": "^1.48.0"
+    "soundcloud-scraper": "*",
+    "express": "*",
+    "grammy": "*"
   }
 }
