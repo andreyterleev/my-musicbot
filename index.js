@@ -18,6 +18,26 @@ await ytmusic.initialize();
 
 app.use(express.static(path.join(__dirname, "public")));
 
+app.get("/icon.svg", (req, res) => {
+  const svgNs = ["http:", "", "www.w3.org", "2000", "svg"].join("/");
+  res.setHeader("Content-Type", "image/svg+xml");
+  res.send(`
+    <svg xmlns="${svgNs}" viewBox="0 0 512 512">
+      <defs>
+        <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#1ed760"/>
+          <stop offset="100%" stop-color="#128c3e"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="115" fill="url(#bg)"/>
+      <circle cx="256" cy="256" r="185" fill="#121212" opacity="0.18"/>
+      <path d="M156 260v48c0 18 14 32 32 32h16v-96h-16c-18 0-32 14-32 16zm200 0c0-2-14-16-32-16h-16v96h16c18 0 32-14 32-32v-48z" fill="#121212"/>
+      <path d="M256 144c-64 0-116 52-116 116v40h24v-40c0-51 41-92 92-92s92 41 92 92v40h24v-40c0-64-52-116-116-116z" fill="#121212"/>
+      <path d="M220 278c18-10 54-10 72 0M212 304c24-12 64-12 88 0" stroke="#121212" stroke-width="14" stroke-linecap="round" fill="none"/>
+    </svg>
+  `);
+});
+
 app.get("/health", (req, res) => {
   res.status(200).send("OK");
 });
@@ -53,7 +73,6 @@ function formatSongs(songs) {
     });
 }
 
-// 1. Поиск треков
 app.get("/api/search", async (req, res) => {
   try {
     const query = req.query.q?.trim();
@@ -67,7 +86,6 @@ app.get("/api/search", async (req, res) => {
   }
 });
 
-// 2. Главная: В тренде сейчас
 app.get("/api/home", async (req, res) => {
   try {
     const queries = ["популярные треки 2026", "хиты русской музыки", "top global hits"];
@@ -80,7 +98,6 @@ app.get("/api/home", async (req, res) => {
   }
 });
 
-// 3. Главная: Персональная лента «Специально для тебя» на основе лайков и истории
 app.get("/api/for-you", async (req, res) => {
   try {
     const seed = (req.query.seed || "").trim();
@@ -100,7 +117,6 @@ app.get("/api/for-you", async (req, res) => {
   }
 });
 
-// 4. Умный радио-подбор похожих треков по вайбу и жанру
 app.get("/api/upnext/:videoId", async (req, res) => {
   try {
     const { videoId } = req.params;
@@ -153,7 +169,6 @@ app.get("/api/upnext/:videoId", async (req, res) => {
   }
 });
 
-// 5. Текст песни (Караоке)
 app.get("/api/lyrics/:videoId", async (req, res) => {
   try {
     const { videoId } = req.params;
@@ -192,7 +207,7 @@ bot.command("start", async (ctx) => {
 bot.catch((err) => console.error("Ошибка бота:", err));
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Сервер Spotify 4.0 запущен на порту ${PORT}`);
+  console.log(`Сервер Spotify 4.1 с иконкой запущен на порту ${PORT}`);
 });
 
 bot.start();
