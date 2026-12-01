@@ -44,8 +44,6 @@
       position: absolute; right: 0.9rem; top: 50%; transform: translateY(-50%);
       background: none; border: none; color: #b3b3b3; font-size: 1.1rem; cursor: pointer; display: none;
     }
-
-    /* Сетка 4 авто-плейлистов на главной (2x2) */
     .auto-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -59,31 +57,36 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      min-height: 6.4rem;
+      min-height: 6.2rem;
       position: relative;
       overflow: hidden;
       box-shadow: 0 4px 12px rgba(0,0,0,0.35);
       transition: transform 0.12s;
     }
+    .auto-card:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+      min-height: 4.8rem;
+    }
     .auto-card:active { transform: scale(0.97); }
     .auto-card-title { font-weight: 800; font-size: 0.92rem; color: #fff; z-index: 2; line-height: 1.2; }
-    .auto-card-sub { font-size: 0.7rem; color: rgba(255,255,255,0.85); margin-top: 0.25rem; z-index: 2; line-height: 1.25; }
+    .auto-card-sub { font-size: 0.7rem; color: rgba(255,255,255,0.88); margin-top: 0.25rem; z-index: 2; line-height: 1.25; }
     .auto-card-img {
       position: absolute; right: -0.4rem; bottom: -0.4rem; width: 3.4rem; height: 3.4rem;
       border-radius: 0.4rem; object-fit: cover; opacity: 0.45; transform: rotate(14deg); z-index: 1;
     }
     .pl-view-header {
-      display: flex; align-items: center; justify-content: space-between; gap: 0.6rem;
-      background: #1c1c1c; padding: 0.75rem; border-radius: 0.75rem; margin-bottom: 0.75rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 0.45rem;
+      background: #1c1c1c; padding: 0.65rem; border-radius: 0.75rem; margin-bottom: 0.75rem;
     }
     .back-btn {
       background: #282828; color: #fff; border: none; border-radius: 0.5rem;
-      padding: 0.4rem 0.7rem; font-size: 0.82rem; cursor: pointer; font-weight: 600;
+      padding: 0.4rem 0.65rem; font-size: 0.78rem; cursor: pointer; font-weight: 600; flex-shrink: 0;
     }
     .play-all-btn {
       background: #1DB954; color: #000; border: none; border-radius: 1.2rem;
-      padding: 0.45rem 0.9rem; font-size: 0.82rem; cursor: pointer; font-weight: 700;
+      padding: 0.4rem 0.85rem; font-size: 0.82rem; cursor: pointer; font-weight: 700; flex-shrink: 0;
     }
+
     .recent-row { display: flex; gap: 0.75rem; overflow-x: auto; padding-bottom: 0.5rem; scrollbar-width: none; }
     .recent-row::-webkit-scrollbar { display: none; }
     .recent-card {
@@ -94,7 +97,6 @@
     .recent-card img { width: 100%; aspect-ratio: 1/1; border-radius: 0.4rem; object-fit: cover; background: #282828; }
     .recent-card-title { font-size: 0.78rem; font-weight: 600; margin-top: 0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .recent-card-author { font-size: 0.68rem; color: #b3b3b3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
     .playlist-bar { display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 0.75rem; margin-bottom: 0.5rem; scrollbar-width: none; }
     .playlist-bar::-webkit-scrollbar { display: none; }
     .pl-chip {
@@ -121,6 +123,7 @@
       padding: 0.35rem; flex-shrink: 0;
     }
     .status-text { color: #b3b3b3; text-align: center; margin-top: 2rem; font-size: 0.9rem; line-height: 1.5; }
+
     .full-player {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0;
       background: linear-gradient(180deg, #1f3b2c 0%, #121212 55%, #0b0b0b 100%);
@@ -150,7 +153,6 @@
       width: 3.8rem; height: 3.8rem; font-size: 1.4rem; font-weight: bold; cursor: pointer;
       display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 20px rgba(29, 185, 84, 0.4);
     }
-
     .modal-overlay {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.82);
       display: none; align-items: center; justify-content: center; z-index: 60; padding: 1rem;
@@ -168,6 +170,7 @@
       width: 100%; text-align: left; background: #282828; color: #fff; border: none;
       padding: 0.75rem 1rem; border-radius: 0.6rem; margin-bottom: 0.5rem; font-size: 0.9rem; cursor: pointer;
     }
+
     #yt-box {
       position: fixed; bottom: 3.75rem; left: 0.9rem; width: 2.6rem; height: 2.6rem;
       opacity: 1; z-index: 25; border-radius: 0.4rem; overflow: hidden;
@@ -267,6 +270,7 @@
       </div>
     </div>
   </div>
+
   <div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
     <div class="modal-box" onclick="event.stopPropagation()">
       <div class="modal-header">
@@ -316,7 +320,6 @@
       <span>Медиатека</span>
     </button>
   </div>
-
   <script>
     setTimeout(function() {
       if (window.Telegram && window.Telegram.WebApp) {
@@ -417,6 +420,7 @@
         }
       });
     };
+
     function formatTime(sec) {
       sec = Math.floor(sec || 0);
       var m = Math.floor(sec / 60);
@@ -502,7 +506,6 @@
 
     function openFullPlayer() { if (currentTrack) document.getElementById("fullPlayer").style.display = "flex"; }
     function closeFullPlayer() { document.getElementById("fullPlayer").style.display = "none"; }
-
     function isLiked(videoId) {
       return likedTracks.some(function(t) { return t.videoId === videoId; });
     }
@@ -607,7 +610,7 @@
       msg.innerText = text;
       resultsDiv.appendChild(msg);
     }
-    function renderTracks(tracks, container, forceSequential) {
+        function renderTracks(tracks, container, forceSequential) {
       var target = container || document.getElementById("results");
       if (!container) target.innerHTML = "";
       var list = tracks || new Array();
@@ -782,7 +785,6 @@
         pendingTrack = track;
       }
     }
-
     function openAutoPlaylist(pl) {
       var resultsDiv = document.getElementById("results");
       resultsDiv.innerHTML = "";
@@ -793,22 +795,38 @@
       var backBtn = document.createElement("button");
       backBtn.className = "back-btn";
       backBtn.innerText = "← Назад";
-      backBtn.onclick = function() { loadSmartHome(); };
+      backBtn.onclick = function() { loadSmartHome(false); };
 
       var titleSpan = document.createElement("div");
       titleSpan.style.fontWeight = "700";
-      titleSpan.style.fontSize = "0.95rem";
+      titleSpan.style.fontSize = "0.88rem";
+      titleSpan.style.flex = "1";
+      titleSpan.style.overflow = "hidden";
+      titleSpan.style.textOverflow = "ellipsis";
+      titleSpan.style.whiteSpace = "nowrap";
       titleSpan.innerText = pl.title;
+
+      var saveAll = document.createElement("button");
+      saveAll.className = "back-btn";
+      saveAll.style.color = "#1DB954";
+      saveAll.innerText = "💾 В медиатеку";
+      saveAll.onclick = function() {
+        if (!pl.tracks || pl.tracks.length === 0) return;
+        userPlaylists[pl.title] = pl.tracks.slice();
+        localStorage.setItem("user_playlists", JSON.stringify(userPlaylists));
+        saveAll.innerText = "✅ Сохранено";
+      };
 
       var playAll = document.createElement("button");
       playAll.className = "play-all-btn";
-      playAll.innerText = "▶ Слушать";
+      playAll.innerText = "▶";
       playAll.onclick = function() {
         if (pl.tracks && pl.tracks.length > 0) selectFromList(pl.tracks, 0, true);
       };
 
       header.appendChild(backBtn);
       header.appendChild(titleSpan);
+      header.appendChild(saveAll);
       header.appendChild(playAll);
       resultsDiv.appendChild(header);
 
@@ -830,7 +848,7 @@
         searchBox.style.display = "none";
         plBar.style.display = "none";
         title.innerText = "🔥 Главная";
-        loadSmartHome();
+        loadSmartHome(false);
       } else if (tab === "search") {
         searchBox.style.display = "block";
         plBar.style.display = "none";
@@ -848,10 +866,9 @@
       var resultsDiv = document.getElementById("results");
       resultsDiv.innerHTML = "";
 
-      // Секция 1: 4 автоматических плейлиста (Хайп недели + 3 микса под настроение)
       var hMixes = document.createElement("div");
       hMixes.className = "section-title";
-      hMixes.innerHTML = "<span>🎯 Подборки для тебя</span><span style='font-size:0.78rem;color:#1DB954;cursor:pointer;' onclick='loadSmartHome(true)'>↻ Обновить</span>";
+      hMixes.innerHTML = "<span>🎯 Подборки и TikTok</span><span style='font-size:0.78rem;color:#1DB954;cursor:pointer;' onclick='loadSmartHome(true)'>↻ Обновить</span>";
       resultsDiv.appendChild(hMixes);
 
       var grid = document.createElement("div");
@@ -859,11 +876,10 @@
       resultsDiv.appendChild(grid);
 
       var seedTrack = likedTracks.length > 0 ? likedTracks.at(0) : (recentTracks.length > 0 ? recentTracks.at(0) : null);
-      var seedTrack = likedTracks.length > 0 ? likedTracks.at(0) : (recentTracks.length > 0 ? recentTracks.at(0) : null);
       var seedAuthor = seedTrack ? seedTrack.author : "";
 
       if (!cachedAutoPlaylists || forceRefresh) {
-        grid.innerHTML = "<div style='grid-column:1/-1;color:#b3b3b3;font-size:0.85rem;padding:1rem 0;text-align:center;'>⏳ Собираю миксы дня и чарт недели...</div>";
+        grid.innerHTML = "<div style='grid-column:1/-1;color:#b3b3b3;font-size:0.85rem;padding:1rem 0;text-align:center;'>⏳ Собираю тренды TikTok и миксы дня...</div>";
         try {
           var resPl = await fetch("/api/mood-playlists?seed=" + encodeURIComponent(seedAuthor));
           cachedAutoPlaylists = await resPl.json();
