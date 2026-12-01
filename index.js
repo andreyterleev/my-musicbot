@@ -168,13 +168,12 @@ app.get("/api/search", async (req, res) => {
 
 app.get("/api/home", async (req, res) => {
   try {
-    const tracks = await buildArtistMix([
-      "Тёмный принц треки",
-      "Kai Angel 9mice треки",
-      "Friendly Thug 52 Ngg треки",
-      "Big Baby Tape треки",
-      "Toxi$ треки"
-    ], 15);
+    const pool = [
+      "Тёмный принц", "Kai Angel", "9mice", "Friendly Thug 52 Ngg",
+      "Big Baby Tape", "Toxi$", "Aarne", "Bushido Zho", "Heronwater"
+    ];
+    const picked = shuffleArray(pool).slice(0, 5).map((a) => `${a} треки`);
+    const tracks = await buildArtistMix(picked, 15);
     res.json(tracks);
   } catch (error) {
     console.error("Ошибка главной:", error);
@@ -184,57 +183,70 @@ app.get("/api/home", async (req, res) => {
 
 app.get("/api/mood-playlists", async (req, res) => {
   try {
-    const seed = (req.query.seed || "").trim();
+    const rawSeeds = (req.query.seeds || req.query.seed || "").trim();
+    const userArtists = rawSeeds
+      ? rawSeeds.split(",").map((s) => s.trim()).filter((s) => s && s !== "Исполнитель")
+      : new Array();
 
-    const [tiktokTracks, hypeTracks, energyTracks, chillTracks, vibeTracks] = await Promise.all([
-      buildArtistMix([
-        "Тёмный принц лучшие треки",
-        "Kai Angel 9mice лучшие треки",
-        "Toxi$ лучшие треки",
-        "Friendly Thug 52 Ngg лучшие треки",
-        "Платина лучшие треки"
-      ], 15),
-      buildArtistMix([
-        "Big Baby Tape лучшие треки",
-        "Aarne лучшие треки",
-        "Bushido Zho лучшие треки",
-        "Heronwater лучшие треки",
-        "Obladaet лучшие треки"
-      ], 15),
-      buildArtistMix([
-        "OG Buda лучшие треки",
-        "Mayot лучшие треки",
-        "Soda Luv лучшие треки",
-        "Yanix лучшие треки",
-        "Kordhell лучшие треки"
-      ], 15),
-      buildArtistMix([
-        "Скриптонит лучшие треки",
-        "Saluki лучшие треки",
-        "Markul лучшие треки",
-        "Pharaoh лучшие треки",
-        "Три дня дождя лучшие треки"
-      ], 15),
-      seed
-        ? buildArtistMix([
-            `${seed} лучшие треки`,
-            `${seed} похожие треки`,
-            `${seed} фиты`
-          ], 15)
-        : buildArtistMix([
-            "Boulevard Depo лучшие треки",
-            "Lida лучшие треки",
-            "Дора лучшие треки",
-            "Мэйби Бэйби лучшие треки",
-            "Слава КПСС лучшие треки"
-          ], 15)
+    const poolTiktok = [
+      "Тёмный принц", "Kai Angel", "9mice", "Toxi$", "Friendly Thug 52 Ngg",
+      "Платина", "Madk1d", "Unki", "Whole Lotta Swag", "Voskresenskii"
+    ];
+    const poolHype = [
+      "Big Baby Tape", "Aarne", "Bushido Zho", "Heronwater", "Obladaet",
+      "Kizaru", "Icegergert", "Alblak 52", "Skryptonite", "Feduk"
+    ];
+    const poolEnergy = [
+      "OG Buda", "Mayot", "Soda Luv", "Yanix", "Kordhell",
+      "Morgenshtern", "gone.fludd", "Cakeboy", "Lida", "CMH"
+    ];
+    const poolChill = [
+      "Скриптонит", "Saluki", "Markul", "Pharaoh", "Три дня дождя",
+      "Macan", "Rauf & Faik", "HammAli & Navai", "Boulevard Depo", "Lizer"
+    ];
+
+    const pickTiktok = shuffleArray(poolTiktok).slice(0, 5).map((a) => `${a} лучшие треки`);
+    const pickHype = shuffleArray(poolHype).slice(0, 5).map((a) => `${a} лучшие треки`);
+    const pickEnergy = shuffleArray(poolEnergy).slice(0, 5).map((a) => `${a} лучшие треки`);
+    const pickChill = shuffleArray(poolChill).slice(0, 5).map((a) => `${a} лучшие треки`);
+
+    let pickPersonal = new Array();
+    if (userArtists.length > 0) {
+      const shuffledUser = shuffleArray(userArtists).slice(0, 4);
+      shuffledUser.forEach((artist) => {
+        pickPersonal.push(`${artist} лучшие треки`);
+        pickPersonal.push(`${artist} похожие треки`);
+      });
+      pickPersonal = pickPersonal.slice(0, 6);
+    } else {
+      pickPersonal = shuffleArray([...poolTiktok, ...poolChill]).slice(0, 5).map((a) => `${a} треки`);
+    }
+
+    const [tiktokTracks, hypeTracks, energyTracks, chillTracks, personalTracks] = await Promise.all([
+      buildArtistMix(pickTiktok, 15),
+      buildArtistMix(pickHype, 15),
+      buildArtistMix(pickEnergy, 15),
+      buildArtistMix(pickChill, 15),
+      buildArtistMix(pickPersonal, 15)
     ]);
+
+    const personalSub = userArtists.length > 0
+      ? `На основе: ${shuffleArray(userArtists).slice(0, 3).join(", ")}`
+      : "Обновляется каждый день под твой вкус";
 
     res.json([
       {
+        id: "mood_personal",
+        title: "Микс для тебя",
+        subtitle: personalSub,
+        gradient: "linear-gradient(135deg, #14532d 0%, #092414 100%)",
+        cover: personalTracks.length > 0 ? personalTracks.at(0).thumbnail : "",
+        tracks: personalTracks
+      },
+      {
         id: "tiktok_viral",
         title: "Тренды TikTok",
-        subtitle: "Тёмный принц, Kai Angel, 9mice, Toxi$, 52 Ngg",
+        subtitle: "Свежая ротация вирусных артистов",
         gradient: "linear-gradient(135deg, #1e3a5f 0%, #0f172a 100%)",
         cover: tiktokTracks.length > 0 ? tiktokTracks.at(0).thumbnail : "",
         tracks: tiktokTracks
@@ -242,7 +254,7 @@ app.get("/api/mood-playlists", async (req, res) => {
       {
         id: "hype_week",
         title: "Хайп недели",
-        subtitle: "Big Baby Tape, Aarne, Bushido Zho, Heronwater",
+        subtitle: "Актуальные релизы новой школы",
         gradient: "linear-gradient(135deg, #4c1d1d 0%, #1c0b0b 100%)",
         cover: hypeTracks.length > 0 ? hypeTracks.at(0).thumbnail : "",
         tracks: hypeTracks
@@ -250,26 +262,18 @@ app.get("/api/mood-playlists", async (req, res) => {
       {
         id: "mood_energy",
         title: "Драйв и Энергия",
-        subtitle: "OG Buda, Mayot, Soda Luv, Yanix, Kordhell",
-        gradient: "linear-gradient(135deg, #14532d 0%, #092414 100%)",
+        subtitle: "Динамичный ритм на каждый день",
+        gradient: "linear-gradient(135deg, #3f3f46 0%, #18181b 100%)",
         cover: energyTracks.length > 0 ? energyTracks.at(0).thumbnail : "",
         tracks: energyTracks
       },
       {
         id: "mood_chill",
         title: "Ночной Чилл",
-        subtitle: "Скриптонит, Saluki, Markul, Pharaoh, 3ДД",
+        subtitle: "Атмосферные треки для вечера",
         gradient: "linear-gradient(135deg, #2e1065 0%, #13072e 100%)",
         cover: chillTracks.length > 0 ? chillTracks.at(0).thumbnail : "",
         tracks: chillTracks
-      },
-      {
-        id: "mood_vibe",
-        title: seed ? `Микс: ${seed}` : "Микс дня",
-        subtitle: seed ? "Собрано по твоим лайкам и истории" : "Boulevard Depo, Lida, Дора и свежий альт",
-        gradient: "linear-gradient(135deg, #3f3f46 0%, #18181b 100%)",
-        cover: vibeTracks.length > 0 ? vibeTracks.at(0).thumbnail : "",
-        tracks: vibeTracks
       }
     ]);
   } catch (error) {
@@ -374,7 +378,7 @@ bot.command("start", async (ctx) => {
 bot.catch((err) => console.error("Ошибка бота:", err));
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Сервер Spotify 7.0 (Minimal UI) запущен на порту ${PORT}`);
+  console.log(`Сервер Spotify 7.5 (Daily Rotation) запущен на порту ${PORT}`);
 });
 
 bot.start();
