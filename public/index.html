@@ -25,7 +25,8 @@
     h2 { margin: 0 0 0.8rem 0; color: #1DB954; font-size: 1.3rem; display: flex; align-items: center; justify-content: space-between; }
     .wave-badge {
       font-size: 0.75rem; background: rgba(29, 185, 84, 0.15); color: #1DB954;
-      padding: 0.25rem 0.65rem; border-radius: 0.75rem; font-weight: 600;
+      padding: 0.3rem 0.7rem; border-radius: 0.75rem; font-weight: 600; cursor: pointer;
+      border: 1px solid rgba(29, 185, 84, 0.35); transition: opacity 0.2s;
     }
     .search-box { position: relative; margin-bottom: 1rem; }
     input[type="text"] {
@@ -131,7 +132,7 @@
 <body>
   <h2>
     <span id="pageTitle">🔥 Главная</span>
-    <span class="wave-badge">🌊 Моя волна</span>
+    <span class="wave-badge" onclick="toggleWaveMode(this)">🌊 Волна: ВКЛ</span>
   </h2>
   
   <div class="search-box" id="searchContainer" style="display: none;">
@@ -215,6 +216,8 @@
     var currentIndex = -1;
     var currentTrack = null;
     var isRepeat = false;
+    var waveMode = true;
+    var playedHistory = new Set();
 
     var savedLikes = localStorage.getItem("liked_tracks");
     var likedTracks = savedLikes ? JSON.parse(savedLikes) : new Array();
@@ -313,12 +316,17 @@
         currentIndex++;
         startPlayback(queue[currentIndex]);
       } else if (currentTrack) {
-        document.getElementById("nowAuthor").innerText = "🌊 Подбираю похожий трек...";
+        document.getElementById("nowAuthor").innerText = "🌊 Подбираю похожие по вайбу...";
         try {
-          var res = await fetch("/api/upnext/" + currentTrack.videoId);
+          var url = "/api/upnext/" + currentTrack.videoId +
+            "?artist=" + encodeURIComponent(currentTrack.author || "") +
+            "&title=" + encodeURIComponent(currentTrack.title || "");
+          var res = await fetch(url);
           var nextTracks = await res.json();
           if (nextTracks && nextTracks.length > 0) {
-            queue = queue.concat(nextTracks);
+            var fresh = nextTracks.filter(function(s) { return !playedHistory.has(s.videoId); });
+            var toAdd = fresh.length > 0 ? fresh : nextTracks;
+            queue = queue.concat(toAdd);
             currentIndex++;
             startPlayback(queue[currentIndex]);
           }
@@ -517,7 +525,6 @@
         resultsDiv.appendChild(row);
       });
     }
-
     function renderLibrary() {
       var bar = document.getElementById("playlistBar");
       bar.style.display = "flex";
@@ -547,10 +554,43 @@
       else renderTracks(userPlaylists[activePlaylistName] || new Array());
     }
 
+    function toggleWaveMode(btn) {
+      waveMode = !waveMode;
+      btn.style.opacity = waveMode ? "1" : "0.45";
+      btn.innerText = waveMode ? "🌊 Волна: ВКЛ" : "🌊 Волна: ВЫКЛ";
+    }
+
     function selectTrack(idx) {
-      queue = displayedTracks.slice();
-      currentIndex = idx;
-      startPlayback(queue[currentIndex]);
+      var chosen = displayedTracks[idx];
+      if (!chosen) return;
+
+      if (waveMode) {
+        queue = [chosen];
+        currentIndex = 0;
+        startPlayback(chosen);
+        preloadWaveTracks(chosen);
+      } else {
+        queue = displayedTracks.slice();
+        currentIndex = idx;
+        startPlayback(queue[currentIndex]);
+      }
+    }
+
+    async function preloadWaveTracks(track) {
+      try {
+        var url = "/api/upnext/" + track.videoId +
+          "?artist=" + encodeURIComponent(track.author || "") +
+          "&title=" + encodeURIComponent(track.title || "");
+        var res = await fetch(url);
+        var similar = await res.json();
+        if (similar && similar.length > 0 && currentTrack && currentTrack.videoId === track.videoId) {
+          var fresh = similar.filter(function(s) {
+            return s.videoId !== track.videoId && !playedHistory.has(s.videoId);
+          });
+          queue = [track].concat(fresh.length > 0 ? fresh : similar);
+          currentIndex = 0;
+        }
+      } catch (e) {}
     }
 
     function updateMediaSession(track) {
@@ -570,6 +610,7 @@
 
     function startPlayback(track) {
       currentTrack = track;
+      playedHistory.add(track.videoId);
       document.getElementById("nowPlaying").innerText = track.title;
       document.getElementById("nowAuthor").innerText = "⏳ Подключаю плеер...";
       if (track.thumbnail) document.getElementById("playerCover").src = track.thumbnail;
@@ -585,6 +626,7 @@
         pendingTrack = track;
       }
     }
+
     function switchTab(tab, el) {
       currentTab = tab;
       document.querySelectorAll(".nav-item").forEach(function(n) { n.classList.remove("active"); });
