@@ -3,16 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-    <title>My Spotify</title>
+  <title>My Spotify</title>
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#1DB954" />
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js");
     }
-  </script>
-
-  <script>
     (function() {
       var s = document.createElement("script");
       s.src = "https://" + "telegram.org/js/telegram-web-app.js";
@@ -31,7 +28,7 @@
       margin: 0;
     }
     h2 { margin: 0 0 0.8rem 0; color: #1DB954; font-size: 1.3rem; display: flex; align-items: center; justify-content: space-between; }
-    .section-title { font-size: 1.05rem; font-weight: 700; color: #fff; margin: 1.1rem 0 0.6rem 0; display: flex; align-items: center; gap: 0.4rem; }
+    .section-title { font-size: 1.05rem; font-weight: 700; color: #fff; margin: 1.1rem 0 0.6rem 0; display: flex; align-items: center; justify-content: space-between; }
     .wave-badge {
       font-size: 0.75rem; background: rgba(29, 185, 84, 0.15); color: #1DB954;
       padding: 0.3rem 0.7rem; border-radius: 0.75rem; font-weight: 600; cursor: pointer;
@@ -48,6 +45,45 @@
       background: none; border: none; color: #b3b3b3; font-size: 1.1rem; cursor: pointer; display: none;
     }
 
+    /* Сетка 4 авто-плейлистов на главной (2x2) */
+    .auto-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.65rem;
+      margin-bottom: 0.8rem;
+    }
+    .auto-card {
+      border-radius: 0.75rem;
+      padding: 0.75rem;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 6.4rem;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+      transition: transform 0.12s;
+    }
+    .auto-card:active { transform: scale(0.97); }
+    .auto-card-title { font-weight: 800; font-size: 0.92rem; color: #fff; z-index: 2; line-height: 1.2; }
+    .auto-card-sub { font-size: 0.7rem; color: rgba(255,255,255,0.85); margin-top: 0.25rem; z-index: 2; line-height: 1.25; }
+    .auto-card-img {
+      position: absolute; right: -0.4rem; bottom: -0.4rem; width: 3.4rem; height: 3.4rem;
+      border-radius: 0.4rem; object-fit: cover; opacity: 0.45; transform: rotate(14deg); z-index: 1;
+    }
+    .pl-view-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.6rem;
+      background: #1c1c1c; padding: 0.75rem; border-radius: 0.75rem; margin-bottom: 0.75rem;
+    }
+    .back-btn {
+      background: #282828; color: #fff; border: none; border-radius: 0.5rem;
+      padding: 0.4rem 0.7rem; font-size: 0.82rem; cursor: pointer; font-weight: 600;
+    }
+    .play-all-btn {
+      background: #1DB954; color: #000; border: none; border-radius: 1.2rem;
+      padding: 0.45rem 0.9rem; font-size: 0.82rem; cursor: pointer; font-weight: 700;
+    }
     .recent-row { display: flex; gap: 0.75rem; overflow-x: auto; padding-bottom: 0.5rem; scrollbar-width: none; }
     .recent-row::-webkit-scrollbar { display: none; }
     .recent-card {
@@ -67,6 +103,7 @@
     }
     .pl-chip.active { background: #1DB954; color: #000; font-weight: 700; }
     .pl-chip.new-pl { background: rgba(29, 185, 84, 0.18); color: #1DB954; border: 1px dashed #1DB954; }
+
     .track {
       display: flex; align-items: center; gap: 0.7rem; padding: 0.45rem;
       border-radius: 0.5rem; cursor: pointer; transition: background 0.15s;
@@ -84,7 +121,6 @@
       padding: 0.35rem; flex-shrink: 0;
     }
     .status-text { color: #b3b3b3; text-align: center; margin-top: 2rem; font-size: 0.9rem; line-height: 1.5; }
-
     .full-player {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0;
       background: linear-gradient(180deg, #1f3b2c 0%, #121212 55%, #0b0b0b 100%);
@@ -114,6 +150,7 @@
       width: 3.8rem; height: 3.8rem; font-size: 1.4rem; font-weight: bold; cursor: pointer;
       display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 20px rgba(29, 185, 84, 0.4);
     }
+
     .modal-overlay {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.82);
       display: none; align-items: center; justify-content: center; z-index: 60; padding: 1rem;
@@ -131,7 +168,6 @@
       width: 100%; text-align: left; background: #282828; color: #fff; border: none;
       padding: 0.75rem 1rem; border-radius: 0.6rem; margin-bottom: 0.5rem; font-size: 0.9rem; cursor: pointer;
     }
-
     #yt-box {
       position: fixed; bottom: 3.75rem; left: 0.9rem; width: 2.6rem; height: 2.6rem;
       opacity: 1; z-index: 25; border-radius: 0.4rem; overflow: hidden;
@@ -231,7 +267,6 @@
       </div>
     </div>
   </div>
-
   <div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
     <div class="modal-box" onclick="event.stopPropagation()">
       <div class="modal-header">
@@ -281,6 +316,7 @@
       <span>Медиатека</span>
     </button>
   </div>
+
   <script>
     setTimeout(function() {
       if (window.Telegram && window.Telegram.WebApp) {
@@ -306,6 +342,7 @@
     var isRepeat = false;
     var waveMode = true;
     var playedHistory = new Set();
+    var cachedAutoPlaylists = null;
 
     var savedLikes = localStorage.getItem("liked_tracks");
     var likedTracks = savedLikes ? JSON.parse(savedLikes) : new Array();
@@ -380,7 +417,6 @@
         }
       });
     };
-
     function formatTime(sec) {
       sec = Math.floor(sec || 0);
       var m = Math.floor(sec / 60);
@@ -466,6 +502,7 @@
 
     function openFullPlayer() { if (currentTrack) document.getElementById("fullPlayer").style.display = "flex"; }
     function closeFullPlayer() { document.getElementById("fullPlayer").style.display = "none"; }
+
     function isLiked(videoId) {
       return likedTracks.some(function(t) { return t.videoId === videoId; });
     }
@@ -570,8 +607,7 @@
       msg.innerText = text;
       resultsDiv.appendChild(msg);
     }
-
-    function renderTracks(tracks, container) {
+    function renderTracks(tracks, container, forceSequential) {
       var target = container || document.getElementById("results");
       if (!container) target.innerHTML = "";
       var list = tracks || new Array();
@@ -585,7 +621,7 @@
       list.forEach(function(t, idx) {
         var row = document.createElement("div");
         row.className = "track" + (currentTrack && currentTrack.videoId === t.videoId ? " active" : "");
-        row.onclick = function() { selectFromList(list, idx); };
+        row.onclick = function() { selectFromList(list, idx, forceSequential); };
 
         var img = document.createElement("img");
         img.src = t.thumbnail || "";
@@ -659,8 +695,8 @@
       newChip.onclick = createPlaylist;
       bar.appendChild(newChip);
 
-      if (activePlaylistName === "__LIKED__") renderTracks(likedTracks);
-      else renderTracks(userPlaylists[activePlaylistName] || new Array());
+      if (activePlaylistName === "__LIKED__") renderTracks(likedTracks, null, true);
+      else renderTracks(userPlaylists[activePlaylistName] || new Array(), null, true);
     }
 
     function toggleWaveMode(btn) {
@@ -669,10 +705,10 @@
       btn.innerText = waveMode ? "🌊 Волна: ВКЛ" : "🌊 Волна: ВЫКЛ";
     }
 
-    function selectFromList(list, idx) {
+    function selectFromList(list, idx, forceSequential) {
       var chosen = list.at(idx);
       if (!chosen) return;
-      if (waveMode) {
+      if (waveMode && !forceSequential) {
         queue = [chosen];
         currentIndex = 0;
         startPlayback(chosen);
@@ -747,6 +783,40 @@
       }
     }
 
+    function openAutoPlaylist(pl) {
+      var resultsDiv = document.getElementById("results");
+      resultsDiv.innerHTML = "";
+
+      var header = document.createElement("div");
+      header.className = "pl-view-header";
+
+      var backBtn = document.createElement("button");
+      backBtn.className = "back-btn";
+      backBtn.innerText = "← Назад";
+      backBtn.onclick = function() { loadSmartHome(); };
+
+      var titleSpan = document.createElement("div");
+      titleSpan.style.fontWeight = "700";
+      titleSpan.style.fontSize = "0.95rem";
+      titleSpan.innerText = pl.title;
+
+      var playAll = document.createElement("button");
+      playAll.className = "play-all-btn";
+      playAll.innerText = "▶ Слушать";
+      playAll.onclick = function() {
+        if (pl.tracks && pl.tracks.length > 0) selectFromList(pl.tracks, 0, true);
+      };
+
+      header.appendChild(backBtn);
+      header.appendChild(titleSpan);
+      header.appendChild(playAll);
+      resultsDiv.appendChild(header);
+
+      var listBox = document.createElement("div");
+      resultsDiv.appendChild(listBox);
+      renderTracks(pl.tracks, listBox, true);
+    }
+
     function switchTab(tab, el) {
       currentTab = tab;
       document.querySelectorAll(".nav-item").forEach(function(n) { n.classList.remove("active"); });
@@ -774,9 +844,57 @@
       }
     }
 
-    async function loadSmartHome() {
+    async function loadSmartHome(forceRefresh) {
       var resultsDiv = document.getElementById("results");
       resultsDiv.innerHTML = "";
+
+      // Секция 1: 4 автоматических плейлиста (Хайп недели + 3 микса под настроение)
+      var hMixes = document.createElement("div");
+      hMixes.className = "section-title";
+      hMixes.innerHTML = "<span>🎯 Подборки для тебя</span><span style='font-size:0.78rem;color:#1DB954;cursor:pointer;' onclick='loadSmartHome(true)'>↻ Обновить</span>";
+      resultsDiv.appendChild(hMixes);
+
+      var grid = document.createElement("div");
+      grid.className = "auto-grid";
+      resultsDiv.appendChild(grid);
+
+      var seedTrack = likedTracks.length > 0 ? likedTracks.at(0) : (recentTracks.length > 0 ? recentTracks.at(0) : null);
+      var seedTrack = likedTracks.length > 0 ? likedTracks.at(0) : (recentTracks.length > 0 ? recentTracks.at(0) : null);
+      var seedAuthor = seedTrack ? seedTrack.author : "";
+
+      if (!cachedAutoPlaylists || forceRefresh) {
+        grid.innerHTML = "<div style='grid-column:1/-1;color:#b3b3b3;font-size:0.85rem;padding:1rem 0;text-align:center;'>⏳ Собираю миксы дня и чарт недели...</div>";
+        try {
+          var resPl = await fetch("/api/mood-playlists?seed=" + encodeURIComponent(seedAuthor));
+          cachedAutoPlaylists = await resPl.json();
+        } catch (e) { cachedAutoPlaylists = new Array(); }
+      }
+
+      grid.innerHTML = "";
+      (cachedAutoPlaylists || new Array()).forEach(function(pl) {
+        var card = document.createElement("div");
+        card.className = "auto-card";
+        card.style.background = pl.gradient;
+        card.onclick = function() { openAutoPlaylist(pl); };
+
+        var tEl = document.createElement("div");
+        tEl.className = "auto-card-title";
+        tEl.innerText = pl.title;
+
+        var sEl = document.createElement("div");
+        sEl.className = "auto-card-sub";
+        sEl.innerText = pl.subtitle;
+
+        card.appendChild(tEl);
+        card.appendChild(sEl);
+        if (pl.cover) {
+          var img = document.createElement("img");
+          img.className = "auto-card-img";
+          img.src = pl.cover;
+          card.appendChild(img);
+        }
+        grid.appendChild(card);
+      });
 
       if (recentTracks.length > 0) {
         var hRecent = document.createElement("div");
@@ -806,22 +924,6 @@
           row.appendChild(card);
         });
         resultsDiv.appendChild(row);
-      }
-
-      var seedTrack = likedTracks.length > 0 ? likedTracks.at(0) : (recentTracks.length > 0 ? recentTracks.at(0) : null);
-      if (seedTrack && seedTrack.author) {
-        var hForYou = document.createElement("div");
-        hForYou.className = "section-title";
-        hForYou.innerText = "✨ Специально для тебя (" + seedTrack.author + ")";
-        resultsDiv.appendChild(hForYou);
-
-        var forYouBox = document.createElement("div");
-        resultsDiv.appendChild(forYouBox);
-        try {
-          var resFY = await fetch("/api/for-you?seed=" + encodeURIComponent(seedTrack.author));
-          var fyTracks = await resFY.json();
-          if (currentTab === "home" && fyTracks.length > 0) renderTracks(fyTracks, forYouBox);
-        } catch (e) {}
       }
 
       var hTrend = document.createElement("div");
@@ -872,7 +974,7 @@
       document.getElementById("results").innerHTML = "";
     });
 
-    loadSmartHome();
+    loadSmartHome(false);
   </script>
 </body>
 </html>
