@@ -1,7 +1,6 @@
 import express from "express";
 import { Bot } from "grammy";
-import YTMusic from "ytmusic-api";
-import { spawn } from "child_process";
+import SoundCloud from "soundcloud-scraper";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -13,9 +12,10 @@ const PORT = process.env.PORT || 3000;
 
 const bot = new Bot(BOT_TOKEN);
 const app = express();
+const scClient = new SoundCloud.Client();
 
-const ytmusic = new YTMusic();
-await ytmusic.initialize();
+// Кэш ссылок на треки по ID
+const trackUrls = new Map();
 
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -23,84 +23,60 @@ app.get("/health", (req, res) => {
   res.status(200).send("OK");
 });
 
-// Поиск СТРОГО по песням из каталога YouTube Music без фильмов
+// 1. Поиск треков напрямую в SoundCloud (без банов и фильмов)
 app.get("/api/search", async (req, res) => {
   try {
     const query = req.query.q?.trim();
     if (!query) return res.json(new Array());
 
-    const songs = await ytmusic.searchSongs(query);
-    const list = Array.isArray(songs) ? songs : new Array();
+    const results = await scClient.search(query, "track");
+    const tracks = (results || []).slice(0, 15).map((item) => {
+      const id = String(item.id);
+      trackUrls.set(id, item.url);
 
-    const tracks = list
-      .filter((song) => {
-        const dur = song.duration || 0;
-        const titleLower = (song.name || "").toLowerCase();
-        const isNotMovie =
-          !titleLower.includes("фильм") &&
-          !titleLower.includes("серия") &&
-          !titleLower.includes("выпуск");
-        return dur >= 30 && dur <= 720 && isNotMovie;
-      })
-      .slice(0, 15)
-      .map((song) => {
-        const mins = Math.floor((song.duration || 0) / 60);
-        const secs = String((song.duration || 0) % 60).padStart(2, "0");
-        const timestamp = song.duration ? `${mins}:${secs}` : "";
+      // Форматируем длительность из миллисекунд в ММ:СС
+      const totalSec = Math.floor((item.duration || 0) / 1000);
+      const mins = Math.floor(totalSec / 60);
+      const secs = String(totalSec % 60).padStart(2, "0");
 
-        const thumbs = Array.isArray(song.thumbnails) ? song.thumbnails : new Array();
-        const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
-
-        return {
-          videoId: song.videoId,
-          title: song.name,
-          author: song.artist?.name || "Исполнитель",
-          timestamp,
-          thumbnail: bestThumb,
-        };
-      });
+      return {
+        videoId: id,
+        title: item.name,
+        author: item.author?.name || "SoundCloud",
+        timestamp: totalSec ? `${mins}:${secs}` : "",
+        thumbnail: item.thumbnail || "",
+      };
+    });
 
     res.json(tracks);
   } catch (error) {
-    console.error("Ошибка поиска YTMusic:", error);
+    console.error("Ошибка поиска SoundCloud:", error);
     res.status(500).json({ error: "Search failed" });
   }
 });
 
-// Потоковый стриминг через yt-dlp (обходит блокировки YouTube на серверах)
-app.get("/api/stream/:videoId", (req, res) => {
-  const videoId = req.params.videoId;
-  if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
-    return res.status(400).send("Invalid ID");
-  }
-
-  // Собираем ссылку по частям, чтобы при копировании ничего не обрезалось
-  const host = "https://youtube.com";
-  const pathPart = "/watch?v=";
-  const videoUrl = host + pathPart + videoId;
-
-  res.setHeader("Content-Type", "audio/mp4");
-
-  // Запускаем yt-dlp для прямой отдачи аудиопотока m4a (отлично играет на iOS, Android и ПК)
-  const ytdlp = spawn("yt-dlp", [
-    "-f", "bestaudio[ext=m4a]/bestaudio",
-    "--extractor-args", "youtube:player_client=android,web",
-    "-o", "-",
-    videoUrl,
-  ]);
-
-  ytdlp.stdout.pipe(res);
-
-  ytdlp.stderr.on("data", (data) => {
-    const msg = data.toString();
-    if (msg.includes("ERROR")) {
-      console.error("yt-dlp error:", msg);
+// 2. Прямой MP3-стриминг с SoundCloud
+app.get("/api/stream/:id", async (req, res) => {
+  try {
+    const trackUrl = trackUrls.get(req.params.id);
+    if (!trackUrl) {
+      return res.status(404).send("Трек не найден, обновите поиск");
     }
-  });
 
-  req.on("close", () => {
-    ytdlp.kill();
-  });
+    const song = await scClient.getSongInfo(trackUrl);
+    const stream = await song.downloadProgressive();
+
+    res.setHeader("Content-Type", "audio/mpeg");
+    stream.on("error", (err) => {
+      console.error("Ошибка потока SC:", err.message);
+      if (!res.headersSent) res.status(500).end();
+    });
+
+    stream.pipe(res);
+  } catch (error) {
+    console.error("Ошибка стриминга SC:", error.message);
+    if (!res.headersSent) res.status(500).end();
+  }
 });
 
 bot.command("start", async (ctx) => {
@@ -112,8 +88,7 @@ bot.command("start", async (ctx) => {
 bot.catch((err) => console.error("Ошибка бота:", err));
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Сервер YouTube Music запущен на порту ${PORT}`);
+  console.log(`Сервер SoundCloud запущен на порту ${PORT}`);
 });
 
 bot.start();
-console.log("Музыкальный бот успешно запущен!");
