@@ -67,7 +67,7 @@ app.get("/api/search", async (req, res) => {
   }
 });
 
-// 2. Главная страница (подборка хитов)
+// 2. Главная: В тренде сейчас
 app.get("/api/home", async (req, res) => {
   try {
     const queries = ["популярные треки 2026", "хиты русской музыки", "top global hits"];
@@ -80,7 +80,27 @@ app.get("/api/home", async (req, res) => {
   }
 });
 
-// 3. Умный радио-подбор похожих треков по вайбу и жанру (как в Spotify)
+// 3. Главная: Персональная лента «Специально для тебя» на основе лайков и истории
+app.get("/api/for-you", async (req, res) => {
+  try {
+    const seed = (req.query.seed || "").trim();
+    if (!seed) return res.json(new Array());
+
+    const songs = await ytmusic.searchSongs(`${seed} похожие треки`);
+    const formatted = formatSongs(songs);
+    for (let i = formatted.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = formatted[i];
+      formatted[i] = formatted[j];
+      formatted[j] = tmp;
+    }
+    res.json(formatted.slice(0, 10));
+  } catch (error) {
+    res.json(new Array());
+  }
+});
+
+// 4. Умный радио-подбор похожих треков по вайбу и жанру
 app.get("/api/upnext/:videoId", async (req, res) => {
   try {
     const { videoId } = req.params;
@@ -89,7 +109,6 @@ app.get("/api/upnext/:videoId", async (req, res) => {
 
     let combined = new Array();
 
-    // Шаг А: Берем официальную радио-волну YouTube Music по ID трека
     try {
       const related = await ytmusic.getUpNexts(videoId);
       const list = Array.isArray(related) ? related : new Array();
@@ -108,7 +127,6 @@ app.get("/api/upnext/:videoId", async (req, res) => {
       });
     } catch (e) {}
 
-    // Шаг Б: Если радио-волна дала мало треков, добавляем треки из того же вайба/сцены
     if (combined.length < 6 && artist) {
       try {
         const vibeSongs = await ytmusic.searchSongs(`${artist} ${title} похожие треки`);
@@ -121,7 +139,6 @@ app.get("/api/upnext/:videoId", async (req, res) => {
       } catch (e) {}
     }
 
-    // Шаг В: Перемешиваем рекомендации, чтобы каждый запуск волны был уникальным
     for (let i = combined.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       const temp = combined[i];
@@ -136,7 +153,7 @@ app.get("/api/upnext/:videoId", async (req, res) => {
   }
 });
 
-// 4. Текст песни (Караоке)
+// 5. Текст песни (Караоке)
 app.get("/api/lyrics/:videoId", async (req, res) => {
   try {
     const { videoId } = req.params;
@@ -175,7 +192,7 @@ bot.command("start", async (ctx) => {
 bot.catch((err) => console.error("Ошибка бота:", err));
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Сервер Spotify 3.1 (Умная волна) запущен на порту ${PORT}`);
+  console.log(`Сервер Spotify 4.0 запущен на порту ${PORT}`);
 });
 
 bot.start();
