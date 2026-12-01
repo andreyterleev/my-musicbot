@@ -54,7 +54,6 @@
     .like-btn:active { transform: scale(1.25); }
     .status-text { color: #b3b3b3; text-align: center; margin-top: 32px; font-size: 14px; line-height: 1.5; }
 
-    /* Легальный размер 200x200 для iOS/Android с минимальной видимостью в углу */
     #yt-box {
       position: fixed;
       top: 0;
@@ -256,17 +255,13 @@
     function stopProgress() {
       if (progressTimer) clearInterval(progressTimer);
     }
-
     document.getElementById("playPauseBtn").addEventListener("click", function() {
-if (!player || !isReady || !currentTrack) return;
-var state = player.getPlayerState();
-if (state === YT.PlayerState.PLAYING) player.pauseVideo();
-else player.playVideo();
-});
-    ---
+      if (!player || !isReady || !currentTrack) return;
+      var state = player.getPlayerState();
+      if (state === YT.PlayerState.PLAYING) player.pauseVideo();
+      else player.playVideo();
+    });
 
-### Часть 2 (скопируй и вставь сразу в конец файла после Части 1)
-```javascript
     document.getElementById("repeatBtn").addEventListener("click", function(e) {
       isRepeat = !isRepeat;
       e.currentTarget.classList.toggle("active-mode", isRepeat);
