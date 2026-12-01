@@ -1131,6 +1131,29 @@
         }
       });
     })();
+    setInterval(function() {
+      if (!("mediaSession" in navigator) || !currentTrack || !player || !isReady) return;
+      try {
+        var isPlaying = player.getPlayerState && player.getPlayerState() === 1;
+        navigator.mediaSession.playbackState = isPlaying ? "playing" : "paused";
+        navigator.mediaSession.setActionHandler("play", function() { player.unMute(); player.setVolume(100); player.playVideo(); });
+        navigator.mediaSession.setActionHandler("pause", function() { player.pauseVideo(); });
+        navigator.mediaSession.setActionHandler("previoustrack", function() { prevTrack(); });
+        navigator.mediaSession.setActionHandler("nexttrack", function() { playNext(); });
+        navigator.mediaSession.setActionHandler("seekto", function(d) {
+          if (d && d.seekTime !== undefined) player.seekTo(d.seekTime, true);
+        });
+        var dur = player.getDuration ? player.getDuration() : 0;
+        var cur = player.getCurrentTime ? player.getCurrentTime() : 0;
+        if (dur > 0 && navigator.mediaSession.setPositionState) {
+          navigator.mediaSession.setPositionState({
+            duration: dur,
+            playbackRate: 1,
+            position: Math.min(cur, dur)
+          });
+        }
+      } catch (e) {}
+    }, 800);
 
   </script>
 </body>
