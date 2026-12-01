@@ -23,10 +23,11 @@
       margin: 0;
     }
     h2 { margin: 0 0 0.8rem 0; color: #1DB954; font-size: 1.3rem; display: flex; align-items: center; justify-content: space-between; }
+    .section-title { font-size: 1.05rem; font-weight: 700; color: #fff; margin: 1.1rem 0 0.6rem 0; display: flex; align-items: center; gap: 0.4rem; }
     .wave-badge {
       font-size: 0.75rem; background: rgba(29, 185, 84, 0.15); color: #1DB954;
       padding: 0.3rem 0.7rem; border-radius: 0.75rem; font-weight: 600; cursor: pointer;
-      border: 1px solid rgba(29, 185, 84, 0.35); transition: opacity 0.2s;
+      border: 1px solid rgba(29, 185, 84, 0.35);
     }
     .search-box { position: relative; margin-bottom: 1rem; }
     input[type="text"] {
@@ -38,6 +39,17 @@
       position: absolute; right: 0.9rem; top: 50%; transform: translateY(-50%);
       background: none; border: none; color: #b3b3b3; font-size: 1.1rem; cursor: pointer; display: none;
     }
+    .recent-row { display: flex; gap: 0.75rem; overflow-x: auto; padding-bottom: 0.5rem; scrollbar-width: none; }
+    .recent-row::-webkit-scrollbar { display: none; }
+    .recent-card {
+      width: 6.2rem; flex-shrink: 0; background: #1c1c1c; border-radius: 0.6rem;
+      padding: 0.45rem; cursor: pointer; transition: background 0.15s;
+    }
+    .recent-card:active { background: #2a2a2a; }
+    .recent-card img { width: 100%; aspect-ratio: 1/1; border-radius: 0.4rem; object-fit: cover; background: #282828; }
+    .recent-card-title { font-size: 0.78rem; font-weight: 600; margin-top: 0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .recent-card-author { font-size: 0.68rem; color: #b3b3b3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
     .playlist-bar { display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 0.75rem; margin-bottom: 0.5rem; scrollbar-width: none; }
     .playlist-bar::-webkit-scrollbar { display: none; }
     .pl-chip {
@@ -64,10 +76,39 @@
       padding: 0.35rem; flex-shrink: 0;
     }
     .status-text { color: #b3b3b3; text-align: center; margin-top: 2rem; font-size: 0.9rem; line-height: 1.5; }
+    .full-player {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      background: linear-gradient(180deg, #1f3b2c 0%, #121212 55%, #0b0b0b 100%);
+      z-index: 45; display: none; flex-direction: column; justify-content: space-between;
+      padding: 1.2rem 1.4rem 1.8rem 1.4rem;
+    }
+    .fp-top { display: flex; align-items: center; justify-content: space-between; }
+    .fp-close { background: none; border: none; color: #fff; font-size: 1.6rem; cursor: pointer; padding: 0.2rem 0.5rem; }
+    .fp-header-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: #b3b3b3; font-weight: 600; }
+    .fp-cover-wrap { display: flex; justify-content: center; align-items: center; margin: 1rem 0; }
+    #fpCover {
+      width: 16.5rem; height: 16.5rem; max-width: 72vw; max-height: 72vw;
+      border-radius: 1rem; object-fit: cover; box-shadow: 0 14px 36px rgba(0,0,0,0.65); background: #282828;
+    }
+    .fp-info-row { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; }
+    .fp-titles { overflow: hidden; flex: 1; }
+    #fpTitle { font-size: 1.25rem; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #fpAuthor { font-size: 0.92rem; color: #b3b3b3; margin-top: 0.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fp-progress { margin: 0.9rem 0; }
+    .fp-times { display: flex; justify-content: space-between; font-size: 0.75rem; color: #b3b3b3; margin-top: 0.3rem; }
+    #fpSeekBar { width: 100%; accent-color: #1DB954; height: 0.3rem; cursor: pointer; }
+    .fp-controls { display: flex; align-items: center; justify-content: space-between; padding: 0 0.5rem; }
+    .fp-ctrl-btn { background: none; border: none; color: #fff; font-size: 1.5rem; cursor: pointer; padding: 0.4rem; }
+    .fp-ctrl-btn.active-mode { color: #1DB954; }
+    .fp-play-btn {
+      background: #1DB954; color: #000; border: none; border-radius: 50%;
+      width: 3.8rem; height: 3.8rem; font-size: 1.4rem; font-weight: bold; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 20px rgba(29, 185, 84, 0.4);
+    }
 
     .modal-overlay {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.82);
-      display: none; align-items: center; justify-content: center; z-index: 50; padding: 1rem;
+      display: none; align-items: center; justify-content: center; z-index: 60; padding: 1rem;
     }
     .modal-box {
       background: #1e1e1e; border: 1px solid #333; border-radius: 1rem; width: 100%; max-width: 24rem;
@@ -90,7 +131,7 @@
     .player {
       position: fixed; bottom: 3.5rem; left: 0; right: 0; width: 100%;
       background: #181818; padding: 0.6rem 0.9rem; border-top: 1px solid #282828;
-      display: flex; flex-direction: column; gap: 0.35rem; z-index: 20;
+      display: flex; flex-direction: column; gap: 0.35rem; z-index: 20; cursor: pointer;
     }
     .player-info-row { display: flex; align-items: center; gap: 0.6rem; }
     #playerCover { width: 2.6rem; height: 2.6rem; border-radius: 0.4rem; object-fit: cover; background: #282828; flex-shrink: 0; }
@@ -144,6 +185,43 @@
   <div id="results"></div>
   <div id="yt-box"><div id="ytPlayer"></div></div>
 
+  <div class="full-player" id="fullPlayer">
+    <div class="fp-top">
+      <button class="fp-close" onclick="closeFullPlayer()">⌄</button>
+      <span class="fp-header-label">Сейчас играет</span>
+      <button class="action-btn" onclick="openLyrics()" style="font-size:1.3rem;">🎤</button>
+    </div>
+
+    <div class="fp-cover-wrap">
+      <img id="fpCover" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" />
+    </div>
+
+    <div>
+      <div class="fp-info-row">
+        <div class="fp-titles">
+          <div id="fpTitle">Выбери трек</div>
+          <div id="fpAuthor">Исполнитель</div>
+        </div>
+        <button class="action-btn" id="fpLikeBtn" onclick="toggleCurrentLike()" style="font-size:1.5rem;">🤍</button>
+      </div>
+
+      <div class="fp-progress">
+        <input type="range" id="fpSeekBar" value="0" min="0" max="100" />
+        <div class="fp-times">
+          <span id="fpCurTime">0:00</span>
+          <span id="fpDurTime">0:00</span>
+        </div>
+      </div>
+
+      <div class="fp-controls">
+        <button class="fp-ctrl-btn" id="fpRepeatBtn" onclick="toggleRepeat()">🔁</button>
+        <button class="fp-ctrl-btn" onclick="prevTrack()">⏮</button>
+        <button class="fp-play-btn" id="fpPlayPauseBtn" onclick="togglePlayPause()">▶</button>
+        <button class="fp-ctrl-btn" onclick="playNext()">⏭</button>
+        <button class="fp-ctrl-btn" onclick="openCurrentAddToPlaylist()">＋</button>
+      </div>
+    </div>
+  </div>
   <div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
     <div class="modal-box" onclick="event.stopPropagation()">
       <div class="modal-header">
@@ -154,28 +232,28 @@
     </div>
   </div>
 
-  <div class="player">
+  <div class="player" onclick="openFullPlayer()">
     <div class="player-info-row">
       <img id="playerCover" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" />
       <div class="player-meta">
         <div id="nowPlaying">Загрузка плеера...</div>
         <div id="nowAuthor">Выбери любой трек</div>
       </div>
-      <button class="action-btn" id="lyricsBtn" title="Текст песни" onclick="openLyrics()">🎤</button>
-      <button class="action-btn" id="playerLikeBtn" onclick="toggleCurrentLike()">🤍</button>
+      <button class="action-btn" title="Текст песни" onclick="event.stopPropagation(); openLyrics();">🎤</button>
+      <button class="action-btn" id="playerLikeBtn" onclick="event.stopPropagation(); toggleCurrentLike();">🤍</button>
     </div>
 
-    <div class="progress-wrap">
+    <div class="progress-wrap" onclick="event.stopPropagation()">
       <span id="curTime">0:00</span>
       <input type="range" id="seekBar" value="0" min="0" max="100" />
       <span id="durTime">0:00</span>
     </div>
 
-    <div class="controls">
-      <button class="ctrl-btn" id="repeatBtn" title="Повтор">🔁</button>
-      <button class="ctrl-btn" id="prevBtn" title="Назад">⏮</button>
-      <button class="play-btn" id="playPauseBtn">▶</button>
-      <button class="ctrl-btn" id="nextBtn" title="Вперёд">⏭</button>
+    <div class="controls" onclick="event.stopPropagation()">
+      <button class="ctrl-btn" id="repeatBtn" onclick="toggleRepeat()" title="Повтор">🔁</button>
+      <button class="ctrl-btn" id="prevBtn" onclick="prevTrack()" title="Назад">⏮</button>
+      <button class="play-btn" id="playPauseBtn" onclick="togglePlayPause()">▶</button>
+      <button class="ctrl-btn" id="nextBtn" onclick="playNext()" title="Вперёд">⏭</button>
     </div>
   </div>
 
@@ -193,6 +271,7 @@
       <span>Медиатека</span>
     </button>
   </div>
+
   <script>
     setTimeout(function() {
       if (window.Telegram && window.Telegram.WebApp) {
@@ -221,6 +300,8 @@
 
     var savedLikes = localStorage.getItem("liked_tracks");
     var likedTracks = savedLikes ? JSON.parse(savedLikes) : new Array();
+    var savedRecent = localStorage.getItem("recent_tracks");
+    var recentTracks = savedRecent ? JSON.parse(savedRecent) : new Array();
     var savedPlaylists = localStorage.getItem("user_playlists");
     var userPlaylists = savedPlaylists ? JSON.parse(savedPlaylists) : {};
     var activePlaylistName = "__LIKED__";
@@ -233,19 +314,28 @@
         events: {
           onReady: function() {
             isReady = true;
-            if (!currentTrack) document.getElementById("nowPlaying").innerText = "Готов к работе";
+            if (!currentTrack) {
+              document.getElementById("nowPlaying").innerText = "Готов к работе";
+              document.getElementById("fpTitle").innerText = "Готов к работе";
+            }
             if (pendingTrack) { startPlayback(pendingTrack); pendingTrack = null; }
           },
           onStateChange: function(e) {
             var btn = document.getElementById("playPauseBtn");
+            var fpBtn = document.getElementById("fpPlayPauseBtn");
             if (e.data === YT.PlayerState.PLAYING) {
               player.unMute();
               player.setVolume(100);
               btn.innerText = "⏸";
-              if (currentTrack) document.getElementById("nowAuthor").innerText = currentTrack.author;
+              fpBtn.innerText = "⏸";
+              if (currentTrack) {
+                document.getElementById("nowAuthor").innerText = currentTrack.author;
+                document.getElementById("fpAuthor").innerText = currentTrack.author;
+              }
               startProgress();
             } else if (e.data === YT.PlayerState.BUFFERING) {
               btn.innerText = "⏳";
+              fpBtn.innerText = "⏳";
               document.getElementById("nowAuthor").innerText = "⏳ Загрузка потока...";
             } else if (e.data === YT.PlayerState.CUED) {
               player.playVideo();
@@ -254,10 +344,11 @@
               else playNext();
             } else {
               btn.innerText = "▶";
+              fpBtn.innerText = "▶";
               stopProgress();
             }
           },
-                    onError: async function() {
+          onError: async function() {
             if (currentTrack && !currentTrack.isFallback) {
               document.getElementById("nowAuthor").innerText = "🔄 Ищу открытую версию трека...";
               try {
@@ -266,10 +357,7 @@
                 var alt = alternatives.find(function(a) { return a.videoId !== currentTrack.videoId; });
                 if (alt) {
                   alt.isFallback = true;
-  alt.isFallback = true;
-  currentTrack.isFallback = true;
-  currentTrack.videoId = alt.videoId;
-
+                  currentTrack.isFallback = true;
                   currentTrack.videoId = alt.videoId;
                   player.loadVideoById(alt.videoId);
                   player.playVideo();
@@ -280,8 +368,9 @@
             document.getElementById("nowAuthor").innerText = "⚠️ Трек закрыт правообладателем, пропускаю...";
             setTimeout(playNext, 1000);
           }
-
-
+        }
+      });
+    };
     function formatTime(sec) {
       sec = Math.floor(sec || 0);
       var m = Math.floor(sec / 60);
@@ -296,9 +385,15 @@
         var cur = player.getCurrentTime();
         var dur = player.getDuration();
         if (dur > 0) {
-          document.getElementById("seekBar").value = (cur / dur) * 100;
-          document.getElementById("curTime").innerText = formatTime(cur);
-          document.getElementById("durTime").innerText = formatTime(dur);
+          var pct = (cur / dur) * 100;
+          var curStr = formatTime(cur);
+          var durStr = formatTime(dur);
+          document.getElementById("seekBar").value = pct;
+          document.getElementById("fpSeekBar").value = pct;
+          document.getElementById("curTime").innerText = curStr;
+          document.getElementById("durTime").innerText = durStr;
+          document.getElementById("fpCurTime").innerText = curStr;
+          document.getElementById("fpDurTime").innerText = durStr;
         }
       }, 500);
     }
@@ -307,26 +402,25 @@
       if (progressTimer) clearInterval(progressTimer);
     }
 
-    document.getElementById("playPauseBtn").addEventListener("click", function() {
+    function togglePlayPause() {
       if (!player || !isReady || !currentTrack) return;
       var state = player.getPlayerState();
       if (state === YT.PlayerState.PLAYING) player.pauseVideo();
       else { player.unMute(); player.setVolume(100); player.playVideo(); }
-    });
+    }
 
-    document.getElementById("repeatBtn").addEventListener("click", function(e) {
+    function toggleRepeat() {
       isRepeat = !isRepeat;
-      e.currentTarget.classList.toggle("active-mode", isRepeat);
-    });
+      document.getElementById("repeatBtn").classList.toggle("active-mode", isRepeat);
+      document.getElementById("fpRepeatBtn").classList.toggle("active-mode", isRepeat);
+    }
 
-    document.getElementById("prevBtn").addEventListener("click", function() {
+    function prevTrack() {
       if (queue.length === 0) return;
       if (player && player.getCurrentTime && player.getCurrentTime() > 4) { player.seekTo(0); return; }
       currentIndex = (currentIndex - 1 + queue.length) % queue.length;
       startPlayback(queue[currentIndex]);
-    });
-
-    document.getElementById("nextBtn").addEventListener("click", playNext);
+    }
 
     async function playNext() {
       if (queue.length > 0 && currentIndex + 1 < queue.length) {
@@ -355,19 +449,21 @@
       if (!player || !isReady) return;
       player.seekTo((e.target.value / 100) * player.getDuration(), true);
     });
-    function isLiked(videoId) {
-      return likedTracks.some(function(t) { return t.videoId === videoId; });
+    document.getElementById("fpSeekBar").addEventListener("input", function(e) {
+      if (!player || !isReady) return;
+      player.seekTo((e.target.value / 100) * player.getDuration(), true);
+    });
+
+    function openFullPlayer() {
+      if (!currentTrack) return;
+      document.getElementById("fullPlayer").style.display = "flex";
+    }
+    function closeFullPlayer() {
+      document.getElementById("fullPlayer").style.display = "none";
     }
 
-    function toggleLike(event, index) {
-      event.stopPropagation();
-      var track = displayedTracks[index];
-      if (!track) return;
-      if (isLiked(track.videoId)) likedTracks = likedTracks.filter(function(t) { return t.videoId !== track.videoId; });
-      else likedTracks.unshift(track);
-      localStorage.setItem("liked_tracks", JSON.stringify(likedTracks));
-      updatePlayerLikeIcon();
-      refreshCurrentView();
+    function isLiked(videoId) {
+      return likedTracks.some(function(t) { return t.videoId === videoId; });
     }
 
     function toggleCurrentLike() {
@@ -380,13 +476,14 @@
     }
 
     function updatePlayerLikeIcon() {
-      var btn = document.getElementById("playerLikeBtn");
-      btn.innerText = currentTrack && isLiked(currentTrack.videoId) ? "❤️" : "🤍";
+      var icon = currentTrack && isLiked(currentTrack.videoId) ? "❤️" : "🤍";
+      document.getElementById("playerLikeBtn").innerText = icon;
+      document.getElementById("fpLikeBtn").innerText = icon;
     }
 
     function refreshCurrentView() {
       if (currentTab === "library") renderLibrary();
-      else renderTracks(displayedTracks);
+      else if (currentTab !== "home") renderTracks(displayedTracks, document.getElementById("results"));
     }
 
     function createPlaylist() {
@@ -399,10 +496,11 @@
       renderLibrary();
     }
 
-    function openAddToPlaylist(event, index) {
-      event.stopPropagation();
-      var track = displayedTracks[index];
-      if (!track) return;
+    function openCurrentAddToPlaylist() {
+      if (currentTrack) showPlaylistModal(currentTrack);
+    }
+
+    function showPlaylistModal(track) {
       var names = Object.keys(userPlaylists);
       var modal = document.getElementById("modalOverlay");
       var body = document.getElementById("modalBody");
@@ -437,10 +535,8 @@
         };
         body.appendChild(btn);
       });
-
       modal.style.display = "flex";
     }
-
     async function openLyrics() {
       if (!currentTrack) return;
       var modal = document.getElementById("modalOverlay");
@@ -457,16 +553,13 @@
       }
     }
 
-    function closeModal(e) {
-      if (e.target.id === "modalOverlay") forceCloseModal();
-    }
-    function forceCloseModal() {
-      document.getElementById("modalOverlay").style.display = "none";
-    }
+    function closeModal(e) { if (e.target.id === "modalOverlay") forceCloseModal(); }
+    function forceCloseModal() { document.getElementById("modalOverlay").style.display = "none"; }
 
     function openArtist(event, artistName) {
       event.stopPropagation();
       if (!artistName || artistName === "Исполнитель") return;
+      closeFullPlayer();
       document.getElementById("searchContainer").style.display = "none";
       document.getElementById("playlistBar").style.display = "none";
       document.getElementById("pageTitle").innerText = "👤 " + artistName;
@@ -482,24 +575,21 @@
       resultsDiv.appendChild(msg);
     }
 
-    function renderTracks(tracks) {
-      displayedTracks = tracks || new Array();
-      var resultsDiv = document.getElementById("results");
-      resultsDiv.innerHTML = "";
+    function renderTracks(tracks, container) {
+      var target = container || document.getElementById("results");
+      if (!container) target.innerHTML = "";
+      var list = tracks || new Array();
+      displayedTracks = list;
 
-      if (displayedTracks.length === 0) {
-        showStatus(
-          currentTab === "library"
-            ? "📭 В этом списке пока пусто.\nДобавляй треки кнопками ❤️ или ＋!"
-            : "😔 Треки не найдены"
-        );
+      if (list.length === 0 && !container) {
+        showStatus(currentTab === "library" ? "📭 В этом списке пока пусто.\nДобавляй треки кнопками ❤️ или ＋!" : "😔 Треки не найдены");
         return;
       }
 
-      displayedTracks.forEach(function(t, idx) {
+      list.forEach(function(t, idx) {
         var row = document.createElement("div");
         row.className = "track" + (currentTrack && currentTrack.videoId === t.videoId ? " active" : "");
-        row.onclick = function() { selectTrack(idx); };
+        row.onclick = function() { selectFromList(list, idx); };
 
         var img = document.createElement("img");
         img.src = t.thumbnail || "";
@@ -518,9 +608,7 @@
         artistSpan.innerText = t.author;
         artistSpan.onclick = function(e) { openArtist(e, t.author); };
         authorEl.appendChild(artistSpan);
-        if (t.timestamp) {
-          authorEl.appendChild(document.createTextNode(" • " + t.timestamp));
-        }
+        if (t.timestamp) authorEl.appendChild(document.createTextNode(" • " + t.timestamp));
 
         info.appendChild(titleEl);
         info.appendChild(authorEl);
@@ -528,20 +616,28 @@
         var addBtn = document.createElement("button");
         addBtn.className = "action-btn";
         addBtn.innerText = "＋";
-        addBtn.onclick = function(e) { openAddToPlaylist(e, idx); };
+        addBtn.onclick = function(e) { e.stopPropagation(); showPlaylistModal(t); };
 
         var likeBtn = document.createElement("button");
         likeBtn.className = "action-btn";
         likeBtn.innerText = isLiked(t.videoId) ? "❤️" : "🤍";
-        likeBtn.onclick = function(e) { toggleLike(e, idx); };
+        likeBtn.onclick = function(e) {
+          e.stopPropagation();
+          if (isLiked(t.videoId)) likedTracks = likedTracks.filter(function(x) { return x.videoId !== t.videoId; });
+          else likedTracks.unshift(t);
+          localStorage.setItem("liked_tracks", JSON.stringify(likedTracks));
+          likeBtn.innerText = isLiked(t.videoId) ? "❤️" : "🤍";
+          updatePlayerLikeIcon();
+        };
 
         row.appendChild(img);
         row.appendChild(info);
         row.appendChild(addBtn);
         row.appendChild(likeBtn);
-        resultsDiv.appendChild(row);
+        target.appendChild(row);
       });
     }
+
     function renderLibrary() {
       var bar = document.getElementById("playlistBar");
       bar.style.display = "flex";
@@ -577,17 +673,16 @@
       btn.innerText = waveMode ? "🌊 Волна: ВКЛ" : "🌊 Волна: ВЫКЛ";
     }
 
-    function selectTrack(idx) {
-      var chosen = displayedTracks[idx];
+    function selectFromList(list, idx) {
+      var chosen = list[idx];
       if (!chosen) return;
-
       if (waveMode) {
         queue = [chosen];
         currentIndex = 0;
         startPlayback(chosen);
         preloadWaveTracks(chosen);
       } else {
-        queue = displayedTracks.slice();
+        queue = list.slice();
         currentIndex = idx;
         startPlayback(queue[currentIndex]);
       }
@@ -601,9 +696,7 @@
         var res = await fetch(url);
         var similar = await res.json();
         if (similar && similar.length > 0 && currentTrack && currentTrack.videoId === track.videoId) {
-          var fresh = similar.filter(function(s) {
-            return s.videoId !== track.videoId && !playedHistory.has(s.videoId);
-          });
+          var fresh = similar.filter(function(s) { return s.videoId !== track.videoId && !playedHistory.has(s.videoId); });
           queue = [track].concat(fresh.length > 0 ? fresh : similar);
           currentIndex = 0;
         }
@@ -620,20 +713,34 @@
         });
         navigator.mediaSession.setActionHandler("play", function() { if (player && isReady) player.playVideo(); });
         navigator.mediaSession.setActionHandler("pause", function() { if (player && isReady) player.pauseVideo(); });
-        navigator.mediaSession.setActionHandler("previoustrack", function() { document.getElementById("prevBtn").click(); });
+        navigator.mediaSession.setActionHandler("previoustrack", function() { prevTrack(); });
         navigator.mediaSession.setActionHandler("nexttrack", function() { playNext(); });
       }
+    }
+
+    function saveRecent(track) {
+      recentTracks = recentTracks.filter(function(t) { return t.videoId !== track.videoId; });
+      recentTracks.unshift(track);
+      if (recentTracks.length > 10) recentTracks = recentTracks.slice(0, 10);
+      localStorage.setItem("recent_tracks", JSON.stringify(recentTracks));
     }
 
     function startPlayback(track) {
       currentTrack = track;
       playedHistory.add(track.videoId);
+      saveRecent(track);
+
       document.getElementById("nowPlaying").innerText = track.title;
       document.getElementById("nowAuthor").innerText = "⏳ Подключаю плеер...";
-      if (track.thumbnail) document.getElementById("playerCover").src = track.thumbnail;
+      document.getElementById("fpTitle").innerText = track.title;
+      document.getElementById("fpAuthor").innerText = track.author;
+
+      if (track.thumbnail) {
+        document.getElementById("playerCover").src = track.thumbnail;
+        document.getElementById("fpCover").src = track.thumbnail;
+      }
       updatePlayerLikeIcon();
       updateMediaSession(track);
-      renderTracks(displayedTracks);
 
       if (player && isReady) {
         player.mute();
@@ -657,7 +764,7 @@
         searchBox.style.display = "none";
         plBar.style.display = "none";
         title.innerText = "🔥 Главная";
-        loadHome();
+        loadSmartHome();
       } else if (tab === "search") {
         searchBox.style.display = "block";
         plBar.style.display = "none";
@@ -671,15 +778,71 @@
       }
     }
 
-    async function loadHome() {
-      showStatus("🎧 Загружаю рекомендации...");
+    async function loadSmartHome() {
+      var resultsDiv = document.getElementById("results");
+      resultsDiv.innerHTML = "";
+
+      if (recentTracks.length > 0) {
+        var hRecent = document.createElement("div");
+        hRecent.className = "section-title";
+        hRecent.innerText = "🕒 Недавно прослушанное";
+        resultsDiv.appendChild(hRecent);
+
+        var row = document.createElement("div");
+        row.className = "recent-row";
+        recentTracks.forEach(function(t, idx) {
+        recentTracks.forEach(function(t, idx) {
+          var card = document.createElement("div");
+          card.className = "recent-card";
+          card.onclick = function() { selectFromList(recentTracks, idx); };
+
+          var img = document.createElement("img");
+          img.src = t.thumbnail || "";
+          var cTitle = document.createElement("div");
+          cTitle.className = "recent-card-title";
+          cTitle.innerText = t.title;
+          var cAuthor = document.createElement("div");
+          cAuthor.className = "recent-card-author";
+          cAuthor.innerText = t.author;
+
+          card.appendChild(img);
+          card.appendChild(cTitle);
+          card.appendChild(cAuthor);
+          row.appendChild(card);
+        });
+        resultsDiv.appendChild(row);
+      }
+
+      var seedTrack = likedTracks[0] || recentTracks[0];
+      if (seedTrack && seedTrack.author) {
+        var hForYou = document.createElement("div");
+        hForYou.className = "section-title";
+        hForYou.innerText = "✨ Специально для тебя (" + seedTrack.author + ")";
+        resultsDiv.appendChild(hForYou);
+
+        var forYouBox = document.createElement("div");
+        resultsDiv.appendChild(forYouBox);
+        try {
+          var resFY = await fetch("/api/for-you?seed=" + encodeURIComponent(seedTrack.author));
+          var fyTracks = await resFY.json();
+          if (currentTab === "home" && fyTracks.length > 0) {
+            renderTracks(fyTracks, forYouBox);
+          }
+        } catch (e) {}
+      }
+
+      var hTrend = document.createElement("div");
+      hTrend.className = "section-title";
+      hTrend.innerText = "🔥 В тренде сейчас";
+      resultsDiv.appendChild(hTrend);
+
+      var trendBox = document.createElement("div");
+      resultsDiv.appendChild(trendBox);
       try {
         var res = await fetch("/api/home");
         var tracks = await res.json();
-        if (currentTab === "home") renderTracks(tracks);
-      } catch (e) {
-        showStatus("❌ Ошибка загрузки подборки");
-      }
+        if (currentTab === "home") renderTracks(tracks, trendBox);
+      } catch (e) {}
     }
 
     var input = document.getElementById("searchInput");
@@ -716,7 +879,7 @@
       document.getElementById("results").innerHTML = "";
     });
 
-    loadHome();
+    loadSmartHome();
   </script>
 </body>
 </html>
