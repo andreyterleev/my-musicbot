@@ -82,7 +82,6 @@ app.get("/health", (req, res) => {
   res.status(200).send("OK");
 });
 
-// Улучшенный фильтр: убираем длинные миксы, сборники, интервью и мусор
 function formatSongs(songs, limit = 15) {
   const list = Array.isArray(songs) ? songs : new Array();
   const bannedWords = [
@@ -98,7 +97,6 @@ function formatSongs(songs, limit = 15) {
       const titleLower = (song.name || song.title || "").toLowerCase();
       const hasBanned = bannedWords.some((w) => titleLower.includes(w));
       if (hasBanned) return false;
-      // Длительность строго от 1 минуты до 7 минут (отсекает обрезки и часовые миксы)
       const validDuration = dur === 0 || (dur >= 60 && dur <= 420);
       if (validDuration) seenIds.add(song.videoId);
       return validDuration;
@@ -133,26 +131,28 @@ function shuffleArray(arr) {
   return copy;
 }
 
-async function fetchChartPlaylist(playlistQueries, fallbackSongQuery, shouldShuffle = false) {
-  for (const q of playlistQueries) {
-    try {
-      const pls = await ytmusic.searchPlaylists(q);
-      const list = Array.isArray(pls) ? pls : new Array();
-      for (const pl of list.slice(0, 3)) {
-        if (pl && pl.playlistId) {
-          const videos = await ytmusic.getPlaylistVideos(pl.playlistId);
-          const formatted = formatSongs(videos, 25);
-          if (formatted.length >= 6) {
-            const finalTracks = shouldShuffle ? shuffleArray(formatted) : formatted;
-            return finalTracks.slice(0, 15);
-          }
-        }
+// Собираем чистый плейлист напрямую из топовых треков выбранных артистов
+async function buildArtistMix(queries, totalLimit = 15) {
+  const results = await Promise.all(
+    queries.map(async (q) => {
+      try {
+        const s = await ytmusic.searchSongs(q);
+        return formatSongs(s, 6);
+      } catch (e) {
+        return new Array();
       }
-    } catch (e) {}
+    })
+  );
+  const merged = shuffleArray(results.flat());
+  const unique = new Array();
+  const seen = new Set();
+  for (const t of merged) {
+    if (!seen.has(t.videoId)) {
+      seen.add(t.videoId);
+      unique.push(t);
+    }
   }
-  const fallbackSongs = await ytmusic.searchSongs(fallbackSongQuery);
-  const formattedFallback = formatSongs(fallbackSongs, 15);
-  return shouldShuffle ? shuffleArray(formattedFallback) : formattedFallback;
+  return unique.slice(0, totalLimit);
 }
 app.get("/api/search", async (req, res) => {
   try {
@@ -169,11 +169,13 @@ app.get("/api/search", async (req, res) => {
 
 app.get("/api/home", async (req, res) => {
   try {
-    const tracks = await fetchChartPlaylist(
-      ["Top 100 Music Videos Russia", "Чарт Яндекс Музыка ВК 2026"],
-      "популярные русские хиты 2026",
-      true
-    );
+    const tracks = await buildArtistMix([
+      "Тёмный принц треки",
+      "Kai Angel 9mice треки",
+      "Friendly Thug 52 Ngg треки",
+      "Big Baby Tape треки",
+      "Toxi$ треки"
+    ], 15);
     res.json(tracks);
   } catch (error) {
     console.error("Ошибка главной:", error);
@@ -184,71 +186,65 @@ app.get("/api/home", async (req, res) => {
 app.get("/api/mood-playlists", async (req, res) => {
   try {
     const seed = (req.query.seed || "").trim();
-    const monthsRu = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"];
-    const now = new Date();
-    const currentMonth = monthsRu.at(now.getMonth());
-    const currentYear = now.getFullYear();
 
     const [tiktokTracks, hypeTracks, energyTracks, chillTracks, vibeTracks] = await Promise.all([
-      // 1. Тренды TikTok
-      fetchChartPlaylist(
-        [
-          `Треки из Тик Тока ${currentMonth} ${currentYear}`,
-          `TikTok Viral Hits ${currentYear}`,
-          `Тренды Тик Ток 2026`
-        ],
-        `тик ток тренды музыка ${currentYear}`,
-        false
-      ),
-      // 2. Хайп недели (строго по прослушиваниям из чарта)
-      fetchChartPlaylist(
-        [
-          `Top 100 Music Videos Russia`,
-          `Чарт ВК Яндекс Музыка ${currentMonth} ${currentYear}`,
-          `Топ 100 Россия ${currentMonth} ${currentYear}`
-        ],
-        `русский чарт топ хиты ${currentYear}`,
-        false
-      ),
-      // 3. Драйв и Энергия (качающий рэп, фонк и клубный звук)
-      fetchChartPlaylist(
-        [
-          "Русский рэп качает хиты",
-          "Phonk Drift Phonk Hits",
-          "Big Baby Tape Friendly Thug 52 Miyagi хиты"
-        ],
-        "Big Baby Tape Friendly Thug 52 Ngg Miyagi хиты",
-        true
-      ),
-      // 4. Ночной Чилл (качественная вечерняя атмосфера и лирика без мусора)
-      fetchChartPlaylist(
-        [
-          "Ночной чилл русский рэп лирика",
-          "Вечерний вайб Скриптонит Markul Saluki",
-          "Грустный русский рэп лирика 2026"
-        ],
-        "Скриптонит Markul Saluki Macan Три дня дождя",
-        true
-      ),
+      // 1. Тренды TikTok (молодёжные вирусные звуки и новая школа)
+      buildArtistMix([
+        "Тёмный принц лучшие треки",
+        "Kai Angel 9mice лучшие треки",
+        "Toxi$ лучшие треки",
+        "Friendly Thug 52 Ngg лучшие треки",
+        "Платина лучшие треки"
+      ], 15),
+
+      // 2. Хайп недели (главные бэнгеры новой школы)
+      buildArtistMix([
+        "Big Baby Tape лучшие треки",
+        "Aarne лучшие треки",
+        "Bushido Zho лучшие треки",
+        "Heronwater лучшие треки",
+        "Obladaet лучшие треки"
+      ], 15),
+
+      // 3. Драйв и Энергия (мощный трэп, фонк и кач)
+      buildArtistMix([
+        "OG Buda лучшие треки",
+        "Mayot лучшие треки",
+        "Soda Luv лучшие треки",
+        "Yanix лучшие треки",
+        "Kordhell лучшие треки"
+      ], 15),
+
+      // 4. Ночной Чилл (атмосферный вечерний вайб)
+      buildArtistMix([
+        "Скриптонит лучшие треки",
+        "Saluki лучшие треки",
+        "Markul лучшие треки",
+        "Pharaoh лучшие треки",
+        "Три дня дождя лучшие треки"
+      ], 15),
+
       // 5. Персональный Микс дня на основе твоих вкусов
       seed
-        ? fetchChartPlaylist(
-            [`${seed} лучшие треки`, `${seed} микс`],
+        ? buildArtistMix([
+            `${seed} лучшие треки`,
             `${seed} похожие треки`,
-            true
-          )
-        : fetchChartPlaylist(
-            ["Русский андерграунд хиты 2026", "Новый русский рэп 2026"],
-            "Тёмный принц Kai Angel 9mice хиты",
-            true
-          )
+            `${seed} фиты`
+          ], 15)
+        : buildArtistMix([
+            "Boulevard Depo лучшие треки",
+            "Lida лучшие треки",
+            "Дора лучшие треки",
+            "Мэйби Бэйби лучшие треки",
+            "Слава КПСС лучшие треки"
+          ], 15)
     ]);
 
     res.json([
       {
         id: "tiktok_viral",
         title: "📱 Тренды TikTok",
-        subtitle: `Актуальные звуки (${currentMonth} ${currentYear})`,
+        subtitle: "Тёмный принц, Kai Angel, 9mice, Toxi$, 52 Ngg",
         gradient: "linear-gradient(135deg, #00c6ff 0%, #fe0979 100%)",
         cover: tiktokTracks.length > 0 ? tiktokTracks.at(0).thumbnail : "",
         tracks: tiktokTracks
@@ -256,7 +252,7 @@ app.get("/api/mood-playlists", async (req, res) => {
       {
         id: "hype_week",
         title: "🔥 Хайп недели",
-        subtitle: "Лидеры чарта по прослушиваниям",
+        subtitle: "Big Baby Tape, Aarne, Bushido Zho, Heronwater",
         gradient: "linear-gradient(135deg, #e13300 0%, #8b1a00 100%)",
         cover: hypeTracks.length > 0 ? hypeTracks.at(0).thumbnail : "",
         tracks: hypeTracks
@@ -264,7 +260,7 @@ app.get("/api/mood-playlists", async (req, res) => {
       {
         id: "mood_energy",
         title: "⚡ Драйв и Энергия",
-        subtitle: "Качающий рэп, фонк и мощный бит",
+        subtitle: "OG Buda, Mayot, Soda Luv, Yanix, Kordhell",
         gradient: "linear-gradient(135deg, #1DB954 0%, #0d5c28 100%)",
         cover: energyTracks.length > 0 ? energyTracks.at(0).thumbnail : "",
         tracks: energyTracks
@@ -272,7 +268,7 @@ app.get("/api/mood-playlists", async (req, res) => {
       {
         id: "mood_chill",
         title: "🌙 Ночной Чилл",
-        subtitle: "Скриптонит, Saluki, Markul и ночной вайб",
+        subtitle: "Скриптонит, Saluki, Markul, Pharaoh, 3ДД",
         gradient: "linear-gradient(135deg, #4b38b5 0%, #1d154a 100%)",
         cover: chillTracks.length > 0 ? chillTracks.at(0).thumbnail : "",
         tracks: chillTracks
@@ -280,7 +276,7 @@ app.get("/api/mood-playlists", async (req, res) => {
       {
         id: "mood_vibe",
         title: seed ? `🎧 Микс: ${seed}` : "🎧 Микс дня",
-        subtitle: seed ? "Собрано по твоим лайкам и истории" : "Свежий андерграунд и альт-сцена",
+        subtitle: seed ? "Собрано по твоим лайкам и истории" : "Boulevard Depo, Lida, Дора и свежий альт",
         gradient: "linear-gradient(135deg, #f59e0b 0%, #78350f 100%)",
         cover: vibeTracks.length > 0 ? vibeTracks.at(0).thumbnail : "",
         tracks: vibeTracks
@@ -388,7 +384,7 @@ bot.command("start", async (ctx) => {
 bot.catch((err) => console.error("Ошибка бота:", err));
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Сервер Spotify 6.0 (Чистые плейлисты) запущен на порту ${PORT}`);
+  console.log(`Сервер Spotify 6.1 (Молодёжные миксы) запущен на порту ${PORT}`);
 });
 
 bot.start();
