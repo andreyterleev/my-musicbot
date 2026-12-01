@@ -56,13 +56,13 @@
 
     #yt-box {
       position: fixed;
-      bottom: 0;
-      left: 0;
+      top: 50px;
+      left: 16px;
       width: 200px;
-      height: 150px;
-      opacity: 1;
-      z-index: 1;
-      overflow: hidden;
+      height: 120px;
+      opacity: 0.02;
+      z-index: 2;
+      pointer-events: none;
     }
 
     .player {
@@ -166,13 +166,15 @@
     var ytHost = "www." + "you" + "tube.com";
     var tag = document.createElement("script");
     tag.src = "https://" + ytHost + "/iframe_api";
+    tag.onerror = function() {
+      document.getElementById("nowAuthor").innerText = "❌ Нет соединения с аудиосервером";
+    };
     document.head.appendChild(tag);
 
     var player = null;
     var isReady = false;
     var pendingTrack = null;
     var progressTimer = null;
-    var audioUnlocked = false;
 
     var currentTab = "home";
     var displayedTracks = new Array();
@@ -183,25 +185,16 @@
     var savedData = localStorage.getItem("liked_tracks");
     var likedTracks = savedData ? JSON.parse(savedData) : new Array();
 
-    document.addEventListener("touchstart", function() {
-      if (!audioUnlocked && player && isReady) {
-        audioUnlocked = true;
-        player.unMute();
-        player.setVolume(100);
-      }
-    }, { passive: true });
-
     window.onYouTubeIframeAPIReady = function() {
       player = new YT.Player("ytPlayer", {
-        height: "150",
+        height: "120",
         width: "200",
         playerVars: {
           autoplay: 1,
           controls: 0,
           playsinline: 1,
           rel: 0,
-          enablejsapi: 1,
-          origin: window.location.origin
+          mute: 1
         },
         events: {
           onReady: function() {
@@ -217,10 +210,16 @@
           onStateChange: function(e) {
             var btn = document.getElementById("playPauseBtn");
             if (e.data === YT.PlayerState.PLAYING) {
+              player.unMute();
+              player.setVolume(100);
               btn.innerText = "⏸";
+              if (currentTrack) {
+                document.getElementById("nowAuthor").innerText = currentTrack.author;
+              }
               startProgress();
             } else if (e.data === YT.PlayerState.BUFFERING) {
               btn.innerText = "⏳";
+              document.getElementById("nowAuthor").innerText = "⏳ Загрузка потока...";
             } else if (e.data === YT.PlayerState.CUED) {
               player.playVideo();
             } else if (e.data === YT.PlayerState.ENDED) {
@@ -235,8 +234,8 @@
               stopProgress();
             }
           },
-          onError: function() {
-            document.getElementById("nowPlaying").innerText = "⚠️ Трек недоступен, переключаю...";
+          onError: function(err) {
+            document.getElementById("nowAuthor").innerText = "⚠️ Ошибка трека (" + err.data + "), пропускаю...";
             setTimeout(playNext, 1200);
           }
         }
@@ -269,11 +268,14 @@
     }
     document.getElementById("playPauseBtn").addEventListener("click", function() {
       if (!player || !isReady || !currentTrack) return;
-      player.unMute();
-      player.setVolume(100);
       var state = player.getPlayerState();
-      if (state === YT.PlayerState.PLAYING) player.pauseVideo();
-      else player.playVideo();
+      if (state === YT.PlayerState.PLAYING) {
+        player.pauseVideo();
+      } else {
+        player.unMute();
+        player.setVolume(100);
+        player.playVideo();
+      }
     });
 
     document.getElementById("repeatBtn").addEventListener("click", function(e) {
@@ -421,7 +423,7 @@
     function startPlayback(track) {
       currentTrack = track;
       document.getElementById("nowPlaying").innerText = track.title;
-      document.getElementById("nowAuthor").innerText = track.author;
+      document.getElementById("nowAuthor").innerText = "⏳ Подключаю плеер...";
       if (track.thumbnail) {
         document.getElementById("playerCover").src = track.thumbnail;
       }
@@ -429,15 +431,9 @@
       renderTracks(displayedTracks);
 
       if (player && isReady) {
-        player.unMute();
-        player.setVolume(100);
+        player.mute();
         player.loadVideoById(track.videoId);
         player.playVideo();
-        setTimeout(function() {
-          if (player && player.getPlayerState && player.getPlayerState() !== YT.PlayerState.PLAYING) {
-            player.playVideo();
-          }
-        }, 400);
       } else {
         pendingTrack = track;
       }
