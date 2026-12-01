@@ -1,21 +1,6 @@
-{
-  "name": "my-bot",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "module",
-  "dependencies": {
-    "ytmusic-api": "^5.3.0",
-    "@distube/ytdl-core": "^5.2.1",
-    "express": "^4.21.2",
-    "grammy": "^1.48.0",
-    "node-telegram-bot-api": "^2.5.0",
-    "yt-search": "^2.13.1"
-  }
+"dependencies": {
+  "soundcloud-scraper": "^5.0.6",
+  "express": "^4.21.2",
+  "grammy": "^1.48.0"
 }
+
