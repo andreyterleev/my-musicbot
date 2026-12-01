@@ -168,13 +168,13 @@
     var progressTimer = null;
 
     var currentTab = "home";
-    var displayedTracks = [];
-    var queue = [];
+    var displayedTracks = new Array();
+    var queue = new Array();
     var currentIndex = -1;
     var currentTrack = null;
     var isRepeat = false;
     var savedData = localStorage.getItem("liked_tracks");
-    var likedTracks = savedData ? JSON.parse(savedData) : [];
+    var likedTracks = savedData ? JSON.parse(savedData) : new Array();
 
     window.onYouTubeIframeAPIReady = function() {
       player = new YT.Player("ytPlayer", {
@@ -339,7 +339,7 @@
     }
 
     function renderTracks(tracks) {
-      displayedTracks = tracks || [];
+      displayedTracks = tracks || new Array();
       var resultsDiv = document.getElementById("results");
       resultsDiv.innerHTML = "";
 
