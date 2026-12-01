@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
   <title>My Spotify</title>
   <script>
     (function() {
@@ -102,6 +102,21 @@
     }
     .nav-item.active { color: #1DB954; font-weight: 600; }
     .nav-icon { font-size: 18px; }
+
+    /* Адаптация под «Версию для ПК» в мобильном браузере, чтобы кнопки не мельчили */
+    @media (min-width: 768px) {
+      body {
+        zoom: 2.1;
+        max-width: 460px;
+        margin: 0 auto;
+        padding-bottom: 220px;
+      }
+      .player, .bottom-nav {
+        max-width: 460px;
+        left: 50%;
+        transform: translateX(-50%);
+      }
+    }
   </style>
 </head>
 <body>
