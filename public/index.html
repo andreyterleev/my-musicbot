@@ -39,6 +39,7 @@
       position: absolute; right: 0.9rem; top: 50%; transform: translateY(-50%);
       background: none; border: none; color: #b3b3b3; font-size: 1.1rem; cursor: pointer; display: none;
     }
+
     .recent-row { display: flex; gap: 0.75rem; overflow-x: auto; padding-bottom: 0.5rem; scrollbar-width: none; }
     .recent-row::-webkit-scrollbar { display: none; }
     .recent-card {
@@ -58,7 +59,6 @@
     }
     .pl-chip.active { background: #1DB954; color: #000; font-weight: 700; }
     .pl-chip.new-pl { background: rgba(29, 185, 84, 0.18); color: #1DB954; border: 1px dashed #1DB954; }
-
     .track {
       display: flex; align-items: center; gap: 0.7rem; padding: 0.45rem;
       border-radius: 0.5rem; cursor: pointer; transition: background 0.15s;
@@ -76,6 +76,7 @@
       padding: 0.35rem; flex-shrink: 0;
     }
     .status-text { color: #b3b3b3; text-align: center; margin-top: 2rem; font-size: 0.9rem; line-height: 1.5; }
+
     .full-player {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0;
       background: linear-gradient(180deg, #1f3b2c 0%, #121212 55%, #0b0b0b 100%);
@@ -105,7 +106,6 @@
       width: 3.8rem; height: 3.8rem; font-size: 1.4rem; font-weight: bold; cursor: pointer;
       display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 20px rgba(29, 185, 84, 0.4);
     }
-
     .modal-overlay {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.82);
       display: none; align-items: center; justify-content: center; z-index: 60; padding: 1rem;
@@ -123,6 +123,7 @@
       width: 100%; text-align: left; background: #282828; color: #fff; border: none;
       padding: 0.75rem 1rem; border-radius: 0.6rem; margin-bottom: 0.5rem; font-size: 0.9rem; cursor: pointer;
     }
+
     #yt-box {
       position: fixed; bottom: 3.75rem; left: 0.9rem; width: 2.6rem; height: 2.6rem;
       opacity: 1; z-index: 25; border-radius: 0.4rem; overflow: hidden;
@@ -222,6 +223,7 @@
       </div>
     </div>
   </div>
+
   <div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
     <div class="modal-box" onclick="event.stopPropagation()">
       <div class="modal-header">
@@ -271,7 +273,6 @@
       <span>Медиатека</span>
     </button>
   </div>
-
   <script>
     setTimeout(function() {
       if (window.Telegram && window.Telegram.WebApp) {
@@ -371,6 +372,7 @@
         }
       });
     };
+
     function formatTime(sec) {
       sec = Math.floor(sec || 0);
       var m = Math.floor(sec / 60);
@@ -419,13 +421,13 @@
       if (queue.length === 0) return;
       if (player && player.getCurrentTime && player.getCurrentTime() > 4) { player.seekTo(0); return; }
       currentIndex = (currentIndex - 1 + queue.length) % queue.length;
-      startPlayback(queue[currentIndex]);
+      startPlayback(queue.at(currentIndex));
     }
 
     async function playNext() {
       if (queue.length > 0 && currentIndex + 1 < queue.length) {
         currentIndex++;
-        startPlayback(queue[currentIndex]);
+        startPlayback(queue.at(currentIndex));
       } else if (currentTrack) {
         document.getElementById("nowAuthor").innerText = "🌊 Подбираю похожие по вайбу...";
         try {
@@ -439,7 +441,7 @@
             var toAdd = fresh.length > 0 ? fresh : nextTracks;
             queue = queue.concat(toAdd);
             currentIndex++;
-            startPlayback(queue[currentIndex]);
+            startPlayback(queue.at(currentIndex));
           }
         } catch (e) {}
       }
@@ -454,14 +456,8 @@
       player.seekTo((e.target.value / 100) * player.getDuration(), true);
     });
 
-    function openFullPlayer() {
-      if (!currentTrack) return;
-      document.getElementById("fullPlayer").style.display = "flex";
-    }
-    function closeFullPlayer() {
-      document.getElementById("fullPlayer").style.display = "none";
-    }
-
+    function openFullPlayer() { if (currentTrack) document.getElementById("fullPlayer").style.display = "flex"; }
+    function closeFullPlayer() { document.getElementById("fullPlayer").style.display = "none"; }
     function isLiked(videoId) {
       return likedTracks.some(function(t) { return t.videoId === videoId; });
     }
@@ -472,18 +468,13 @@
       else likedTracks.unshift(currentTrack);
       localStorage.setItem("liked_tracks", JSON.stringify(likedTracks));
       updatePlayerLikeIcon();
-      refreshCurrentView();
+      if (currentTab === "library") renderLibrary();
     }
 
     function updatePlayerLikeIcon() {
       var icon = currentTrack && isLiked(currentTrack.videoId) ? "❤️" : "🤍";
       document.getElementById("playerLikeBtn").innerText = icon;
       document.getElementById("fpLikeBtn").innerText = icon;
-    }
-
-    function refreshCurrentView() {
-      if (currentTab === "library") renderLibrary();
-      else if (currentTab !== "home") renderTracks(displayedTracks, document.getElementById("results"));
     }
 
     function createPlaylist() {
@@ -496,9 +487,7 @@
       renderLibrary();
     }
 
-    function openCurrentAddToPlaylist() {
-      if (currentTrack) showPlaylistModal(currentTrack);
-    }
+    function openCurrentAddToPlaylist() { if (currentTrack) showPlaylistModal(currentTrack); }
 
     function showPlaylistModal(track) {
       var names = Object.keys(userPlaylists);
@@ -537,6 +526,7 @@
       });
       modal.style.display = "flex";
     }
+
     async function openLyrics() {
       if (!currentTrack) return;
       var modal = document.getElementById("modalOverlay");
@@ -548,9 +538,7 @@
         var res = await fetch("/api/lyrics/" + currentTrack.videoId);
         var data = await res.json();
         body.innerText = data.lyrics || "Текст не найден.";
-      } catch (e) {
-        body.innerText = "Ошибка загрузки текста.";
-      }
+      } catch (e) { body.innerText = "Ошибка загрузки текста."; }
     }
 
     function closeModal(e) { if (e.target.id === "modalOverlay") forceCloseModal(); }
@@ -674,7 +662,7 @@
     }
 
     function selectFromList(list, idx) {
-      var chosen = list[idx];
+      var chosen = list.at(idx);
       if (!chosen) return;
       if (waveMode) {
         queue = [chosen];
@@ -684,7 +672,7 @@
       } else {
         queue = list.slice();
         currentIndex = idx;
-        startPlayback(queue[currentIndex]);
+        startPlayback(queue.at(currentIndex));
       }
     }
 
@@ -791,7 +779,6 @@
         var row = document.createElement("div");
         row.className = "recent-row";
         recentTracks.forEach(function(t, idx) {
-        recentTracks.forEach(function(t, idx) {
           var card = document.createElement("div");
           card.className = "recent-card";
           card.onclick = function() { selectFromList(recentTracks, idx); };
@@ -813,7 +800,7 @@
         resultsDiv.appendChild(row);
       }
 
-      var seedTrack = likedTracks[0] || recentTracks[0];
+      var seedTrack = likedTracks.length > 0 ? likedTracks.at(0) : (recentTracks.length > 0 ? recentTracks.at(0) : null);
       if (seedTrack && seedTrack.author) {
         var hForYou = document.createElement("div");
         hForYou.className = "section-title";
@@ -825,9 +812,7 @@
         try {
           var resFY = await fetch("/api/for-you?seed=" + encodeURIComponent(seedTrack.author));
           var fyTracks = await resFY.json();
-          if (currentTab === "home" && fyTracks.length > 0) {
-            renderTracks(fyTracks, forYouBox);
-          }
+          if (currentTab === "home" && fyTracks.length > 0) renderTracks(fyTracks, forYouBox);
         } catch (e) {}
       }
 
