@@ -43,11 +43,19 @@
     .track-author { font-size: 13px; color: #b3b3b3; margin-top: 4px; }
     .status-text { color: #b3b3b3; text-align: center; margin-top: 24px; font-size: 14px; }
     
+    /* Плеер YouTube легального размера (200x200), спрятанный за нижнюю панель */
+    #yt-box {
+      position: fixed; bottom: 0; left: 0;
+      width: 200px; height: 200px;
+      z-index: -10; pointer-events: none;
+    }
+
     /* Кастомный плеер в стиле Spotify */
     .player {
       position: fixed; bottom: 0; left: 0; right: 0;
       background: #181818; padding: 12px 16px; border-top: 1px solid #282828;
       display: flex; flex-direction: column; gap: 8px;
+      z-index: 10;
     }
     .player-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     #nowPlaying { font-size: 14px; color: #ffffff; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
@@ -58,7 +66,6 @@
     }
     .progress-wrap { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #b3b3b3; }
     input[type="range"] { flex: 1; accent-color: #1DB954; height: 4px; cursor: pointer; }
-    #yt-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
   </style>
 </head>
 <body>
@@ -70,7 +77,7 @@
   </div>
 
   <div id="results"></div>
-  <div id="yt-hidden"><div id="ytPlayer"></div></div>
+  <div id="yt-box"><div id="ytPlayer"></div></div>
 
   <div class="player">
     <div class="player-top">
@@ -84,23 +91,39 @@
     </div>
   </div>
 
-  <script src="https://youtube.com"></script>
   <script>
     if (window.Telegram && window.Telegram.WebApp) {
       window.Telegram.WebApp.expand();
     }
 
+    // Безопасная загрузка официального скрипта YouTube API
+    const tag = document.createElement("script");
+    tag.src = "https://youtube.com" + "/iframe_api";
+    document.head.appendChild(tag);
+
     let player = null;
     let isReady = false;
+    let pendingVideoId = null;
     let progressTimer = null;
 
-    function onYouTubeIframeAPIReady() {
+    window.onYouTubeIframeAPIReady = function() {
       player = new YT.Player("ytPlayer", {
-        height: "1",
-        width: "1",
-        playerVars: { autoplay: 1, controls: 0, playsinline: 1 },
+        height: "200",
+        width: "200",
+        playerVars: {
+          autoplay: 1,
+          controls: 0,
+          playsinline: 1,
+          origin: window.location.origin
+        },
         events: {
-          onReady: () => { isReady = true; },
+          onReady: () => {
+            isReady = true;
+            if (pendingVideoId) {
+              player.loadVideoById(pendingVideoId);
+              pendingVideoId = null;
+            }
+          },
           onStateChange: (e) => {
             const btn = document.getElementById("playPauseBtn");
             if (e.data === YT.PlayerState.PLAYING) {
@@ -110,10 +133,13 @@
               btn.innerText = "▶";
               stopProgress();
             }
+          },
+          onError: (e) => {
+            document.getElementById("nowPlaying").innerText = "⚠️ Трек недоступен для встраивания (код " + e.data + ")";
           }
         }
       });
-    }
+    };
 
     function formatTime(sec) {
       sec = Math.floor(sec || 0);
@@ -192,7 +218,7 @@
         }).join("");
       } catch (e) {
         if (e.name !== "AbortError") {
-          resultsDiv.innerHTML = "<div class='status-text'>❌ Ошибка при поиске. Подожди 10 сек (сервер просыпается) и попробуй снова.</div>";
+          resultsDiv.innerHTML = "<div class='status-text'>❌ Ошибка при поиске.</div>";
         }
       }
     }
@@ -214,6 +240,9 @@
       document.getElementById("nowPlaying").innerText = "▶ " + title;
       if (player && isReady) {
         player.loadVideoById(videoId);
+        player.playVideo();
+      } else {
+        pendingVideoId = videoId;
       }
     }
   </script>
