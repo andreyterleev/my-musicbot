@@ -18,7 +18,7 @@
       color: #ffffff;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       padding: 16px;
-      padding-bottom: 195px;
+      padding-bottom: 205px;
       margin: 0;
     }
     h2 { margin: 0 0 14px 0; color: #1DB954; font-size: 22px; display: flex; align-items: center; justify-content: space-between; }
@@ -54,15 +54,22 @@
     .like-btn:active { transform: scale(1.25); }
     .status-text { color: #b3b3b3; text-align: center; margin-top: 32px; font-size: 14px; line-height: 1.5; }
 
+    /* Легальный размер 200x200 для iOS/Android с минимальной видимостью в углу */
     #yt-box {
-      position: fixed; bottom: 0; left: 0; width: 120px; height: 68px;
-      z-index: 1; pointer-events: none;
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: 200px;
+      height: 200px;
+      opacity: 0.01;
+      z-index: 5;
+      overflow: hidden;
     }
 
     .player {
       position: fixed; bottom: 56px; left: 0; right: 0;
       background: #181818; padding: 10px 14px; border-top: 1px solid #282828;
-      display: flex; flex-direction: column; gap: 6px; z-index: 10;
+      display: flex; flex-direction: column; gap: 6px; z-index: 20;
     }
     .player-info-row { display: flex; align-items: center; gap: 10px; }
     #playerCover { width: 42px; height: 42px; border-radius: 6px; object-fit: cover; background: #282828; flex-shrink: 0; }
@@ -78,7 +85,7 @@
     .ctrl-btn.active-mode { color: #1DB954; }
     .play-btn {
       background: #1DB954; color: #000; border: none; border-radius: 50%;
-      width: 38px; height: 38px; font-size: 16px; font-weight: bold; cursor: pointer;
+      width: 40px; height: 40px; font-size: 16px; font-weight: bold; cursor: pointer;
       display: flex; align-items: center; justify-content: center;
     }
     .progress-wrap { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #b3b3b3; }
@@ -87,7 +94,7 @@
     .bottom-nav {
       position: fixed; bottom: 0; left: 0; right: 0; height: 56px;
       background: #0f0f0f; border-top: 1px solid #282828;
-      display: flex; justify-content: space-around; align-items: center; z-index: 20;
+      display: flex; justify-content: space-around; align-items: center; z-index: 30;
     }
     .nav-item {
       display: flex; flex-direction: column; align-items: center; gap: 2px;
@@ -178,9 +185,15 @@
 
     window.onYouTubeIframeAPIReady = function() {
       player = new YT.Player("ytPlayer", {
-        height: "68",
-        width: "120",
-        playerVars: { autoplay: 1, controls: 0, playsinline: 1, rel: 0 },
+        height: "200",
+        width: "200",
+        playerVars: {
+          autoplay: 1,
+          controls: 0,
+          playsinline: 1,
+          rel: 0,
+          enablejsapi: 1
+        },
         events: {
           onReady: function() {
             isReady = true;
@@ -245,11 +258,15 @@
     }
 
     document.getElementById("playPauseBtn").addEventListener("click", function() {
-      if (!player || !isReady || !currentTrack) return;
-      var state = player.getPlayerState();
-      if (state === YT.PlayerState.PLAYING) player.pauseVideo();
-      else player.playVideo();
-    });
+if (!player || !isReady || !currentTrack) return;
+var state = player.getPlayerState();
+if (state === YT.PlayerState.PLAYING) player.pauseVideo();
+else player.playVideo();
+});
+    ---
+
+### Часть 2 (скопируй и вставь сразу в конец файла после Части 1)
+```javascript
     document.getElementById("repeatBtn").addEventListener("click", function(e) {
       isRepeat = !isRepeat;
       e.currentTarget.classList.toggle("active-mode", isRepeat);
@@ -403,6 +420,8 @@
       renderTracks(displayedTracks);
 
       if (player && isReady) {
+        player.unMute();
+        player.setVolume(100);
         player.loadVideoById(track.videoId);
         player.playVideo();
       } else {
