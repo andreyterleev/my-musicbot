@@ -169,6 +169,7 @@
 
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: currentController.signal });
+        if (!res.ok) throw new Error("Server error");
         const tracks = await res.json();
         if (input.value.trim() !== q) return;
 
@@ -191,7 +192,7 @@
         }).join("");
       } catch (e) {
         if (e.name !== "AbortError") {
-          resultsDiv.innerHTML = "<div class='status-text'>❌ Ошибка при поиске.</div>";
+          resultsDiv.innerHTML = "<div class='status-text'>❌ Ошибка при поиске. Подожди 10 сек (сервер просыпается) и попробуй снова.</div>";
         }
       }
     }
