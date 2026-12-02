@@ -1157,43 +1157,58 @@
     // 1. Регулятор громкости в полноэкранном плеере + 2. Анти-сон защита для фона на телефоне
     (function setupVolumeAndBackgroundKeepAlive() {
       // Добавляем аккуратный ползунок громкости в полноэкранный плеер
-      var fpControls = document.querySelector(".fp-controls");
-      if (fpControls && !document.getElementById("fpVolumeWrap")) {
-        var volWrap = document.createElement("div");
-        volWrap.id = "fpVolumeWrap";
-        volWrap.style.cssText = "display:flex;align-items:center;gap:0.6rem;margin-top:0.85rem;padding:0 0.4rem;color:#b3b3b3;";
+           // Добавляем компактный регулятор громкости прямо в нижний ряд мини-плеера (справа от кнопки Вперёд)
+      var miniControls = document.querySelector(".player .controls");
+      if (miniControls && !document.getElementById("miniVolumeWrap")) {
+        miniControls.style.justifyContent = "space-between";
+        miniControls.style.paddingLeft = "3.2rem";
+        miniControls.style.gap = "0.5rem";
 
-        var iconLow = document.createElement("span");
-        iconLow.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>';
+        var volWrap = document.createElement("div");
+        volWrap.id = "miniVolumeWrap";
+        volWrap.style.cssText = "display:flex;align-items:center;gap:0.35rem;color:#b3b3b3;margin-left:0.4rem;";
+
+        var iconVol = document.createElement("button");
+        iconVol.type = "button";
+        iconVol.style.cssText = "background:none;border:none;color:#b3b3b3;padding:0.2rem;cursor:pointer;display:flex;align-items:center;";
+        iconVol.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>';
 
         var volSlider = document.createElement("input");
         volSlider.type = "range";
-        volSlider.id = "fpVolumeBar";
+        volSlider.id = "miniVolumeBar";
         volSlider.min = "0";
         volSlider.max = "100";
         volSlider.value = localStorage.getItem("player_volume") || "100";
-        volSlider.style.cssText = "flex:1;accent-color:#1DB954;height:0.25rem;cursor:pointer;";
+        volSlider.style.cssText = "width:4.5rem;accent-color:#ffffff;height:0.22rem;cursor:pointer;";
 
-        var volLabel = document.createElement("span");
-        volLabel.id = "fpVolText";
-        volLabel.style.cssText = "font-size:0.72rem;min-width:2.1rem;text-align:right;";
-        volLabel.innerText = volSlider.value + "%";
+        iconVol.onclick = function(e) {
+          e.stopPropagation();
+          var cur = Number(volSlider.value);
+          var next = cur > 0 ? 0 : 100;
+          volSlider.value = String(next);
+          localStorage.setItem("player_volume", String(next));
+          if (player && isReady) {
+            if (next === 0) player.mute();
+            else { player.unMute(); player.setVolume(next); }
+          }
+        };
 
+        volSlider.addEventListener("click", function(e) { e.stopPropagation(); });
         volSlider.addEventListener("input", function(e) {
+          e.stopPropagation();
           var v = Number(e.target.value);
           localStorage.setItem("player_volume", String(v));
-          volLabel.innerText = v + "%";
           if (player && isReady) {
             if (v === 0) player.mute();
             else { player.unMute(); player.setVolume(v); }
           }
         });
 
-        volWrap.appendChild(iconLow);
+        volWrap.appendChild(iconVol);
         volWrap.appendChild(volSlider);
-        volWrap.appendChild(volLabel);
-        fpControls.parentNode.appendChild(volWrap);
+        miniControls.appendChild(volWrap);
       }
+
 
       // Удерживаем сохранённую громкость при запуске каждого трека
       setInterval(function() {
