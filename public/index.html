@@ -1154,6 +1154,119 @@
         }
       } catch (e) {}
     }, 800);
+    // 1. Регулятор громкости в полноэкранном плеере + 2. Анти-сон защита для фона на телефоне
+    (function setupVolumeAndBackgroundKeepAlive() {
+      // Добавляем аккуратный ползунок громкости в полноэкранный плеер
+      var fpControls = document.querySelector(".fp-controls");
+      if (fpControls && !document.getElementById("fpVolumeWrap")) {
+        var volWrap = document.createElement("div");
+        volWrap.id = "fpVolumeWrap";
+        volWrap.style.cssText = "display:flex;align-items:center;gap:0.6rem;margin-top:0.85rem;padding:0 0.4rem;color:#b3b3b3;";
+
+        var iconLow = document.createElement("span");
+        iconLow.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>';
+
+        var volSlider = document.createElement("input");
+        volSlider.type = "range";
+        volSlider.id = "fpVolumeBar";
+        volSlider.min = "0";
+        volSlider.max = "100";
+        volSlider.value = localStorage.getItem("player_volume") || "100";
+        volSlider.style.cssText = "flex:1;accent-color:#1DB954;height:0.25rem;cursor:pointer;";
+
+        var volLabel = document.createElement("span");
+        volLabel.id = "fpVolText";
+        volLabel.style.cssText = "font-size:0.72rem;min-width:2.1rem;text-align:right;";
+        volLabel.innerText = volSlider.value + "%";
+
+        volSlider.addEventListener("input", function(e) {
+          var v = Number(e.target.value);
+          localStorage.setItem("player_volume", String(v));
+          volLabel.innerText = v + "%";
+          if (player && isReady) {
+            if (v === 0) player.mute();
+            else { player.unMute(); player.setVolume(v); }
+          }
+        });
+
+        volWrap.appendChild(iconLow);
+        volWrap.appendChild(volSlider);
+        volWrap.appendChild(volLabel);
+        fpControls.parentNode.appendChild(volWrap);
+      }
+
+      // Удерживаем сохранённую громкость при запуске каждого трека
+      setInterval(function() {
+        var savedVol = Number(localStorage.getItem("player_volume") || "100");
+        if (player && isReady && player.getPlayerState && player.getPlayerState() === 1) {
+          if (savedVol > 0 && player.isMuted && player.isMuted()) player.unMute();
+          if (player.getVolume && player.getVolume() !== savedVol) player.setVolume(savedVol);
+        }
+      }, 1500);
+
+      // Анти-сон защита: не даём Android усыпить плеер при сворачивании приложения
+      var audioCtx = null;
+      var wakeLock = null;
+      var userPaused = false;
+
+      var origToggle = window.togglePlayPause;
+      window.togglePlayPause = function() {
+        if (player && isReady && player.getPlayerState) {
+          userPaused = (player.getPlayerState() === 1);
+        }
+        if (origToggle) origToggle();
+      };
+
+      function activateKeepAlive() {
+        try {
+          if (!audioCtx) {
+            var Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) {
+              audioCtx = new Ctx();
+              var osc = audioCtx.createOscillator();
+              var gain = audioCtx.createGain();
+              gain.gain.value = 0.00001;
+              osc.connect(gain);
+              gain.connect(audioCtx.destination);
+              osc.start();
+            }
+          }
+          if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+        } catch (e) {}
+
+        if ("wakeLock" in navigator && !wakeLock) {
+          navigator.wakeLock.request("screen").then(function(wl) {
+            wakeLock = wl;
+            wl.addEventListener("release", function() { wakeLock = null; });
+          }).catch(function() {});
+        }
+      }
+
+      document.addEventListener("click", activateKeepAlive);
+      document.addEventListener("touchstart", activateKeepAlive);
+
+      // Если Android пытается поставить плеер на паузу при сворачивании — мгновенно возобновляем
+      document.addEventListener("visibilitychange", function() {
+        if (document.hidden && currentTrack && !userPaused && player && isReady) {
+          activateKeepAlive();
+          setTimeout(function() {
+            if (!userPaused && player && player.getPlayerState && player.getPlayerState() !== 1) {
+              player.playVideo();
+            }
+          }, 300);
+        }
+      });
+
+      // Пульс каждые 15 секунд, чтобы Android не выгружал фоновый поток
+      setInterval(function() {
+        if (currentTrack && !userPaused && player && isReady) {
+          if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+          if (player.getPlayerState && player.getPlayerState() === 2) {
+            player.playVideo();
+          }
+        }
+      }, 15000);
+    })();
 
   </script>
 </body>
