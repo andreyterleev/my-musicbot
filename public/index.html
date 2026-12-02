@@ -21,8 +21,13 @@
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html { font-size: 19px; background: #121212; }
     @media (min-width: 768px) { html { font-size: 28px; } }
-    body {
-      background: linear-gradient(180deg, #1b2820 0%, #121212 22%, #121212 100%);
+        body {
+      background: linear-gradient(
+        180deg,
+        rgba(27, 40, 32, 0.72) 0%,
+        rgba(18, 18, 18, 0.82) 35%,
+        rgba(12, 12, 12, 0.88) 100%
+      );
       color: #fff;
       font-family: -apple-system, BlinkMacSystemFont, sans-serif;
       padding: 0.9rem;
@@ -32,6 +37,7 @@
       position: relative;
       z-index: 1;
     }
+
     svg { display: block; flex-shrink: 0; }
     h2 {
       margin: 0 0 0.75rem 0;
@@ -232,7 +238,8 @@
       padding: 0.4rem;
       border-radius: 0.4rem;
       cursor: pointer;
-      background: #121212;
+            background: rgba(24, 24, 24, 0.62);
+      backdrop-filter: blur(10px);
     }
     .track:active { background: #242424; }
     .track.active { background: #16291d; }
@@ -430,14 +437,17 @@
       font-size: 0.82rem;
       cursor: pointer;
     }
-    #yt-box {
+            #yt-box {
       position: fixed;
-      top: 0;
-      left: 0;
-      width: 220px;
-      height: 130px;
-      z-index: -1;
+      inset: -40px;
+      width: calc(100vw + 80px);
+      height: calc(100vh + 80px);
+      z-index: 0;
       pointer-events: none;
+      filter: blur(32px) saturate(1.5) brightness(0.42);
+      transform: scale(1.1);
+      opacity: 0.75;
+      transition: opacity 0.8s ease;
     }
     .player {
       position: fixed;
