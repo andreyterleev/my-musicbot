@@ -70,7 +70,18 @@ function createSolidPng(width, height, r, g, b) {
     chunk("IEND", Buffer.alloc(0))
   ]);
 }
-// Вспомогательная функция: достаёт всех исполнителей трека через запятую (включая фиты)
+
+const appIconPng = createSolidPng(512, 512, 29, 185, 84);
+
+app.get("/icon.png", (req, res) => {
+  res.setHeader("Content-Type", "image/png");
+  res.send(appIconPng);
+});
+
+app.get("/health", (req, res) => {
+  res.status(200).send("OK");
+});
+
 function extractAuthors(song, fallbackArtist = "Исполнитель") {
   const names = new Array();
   if (Array.isArray(song.artists) && song.artists.length > 0) {
@@ -81,7 +92,6 @@ function extractAuthors(song, fallbackArtist = "Исполнитель") {
     names.push(song.artist.name);
   }
 
-  // Если в названии трека указан фит (feat. / ft. / &), добавляем второго артиста
   const titleStr = song.name || song.title || "";
   const featMatch = titleStr.match(/(?:feat\.?|ft\.?|при уч\.?)\s*([^()[\]–-]+?)(?:[()[\]–-]|$)/i);
   if (featMatch && featMatch[1]) {
@@ -95,7 +105,6 @@ function extractAuthors(song, fallbackArtist = "Исполнитель") {
 
   return names.length > 0 ? names.join(", ") : fallbackArtist;
 }
-
 function formatSongs(songs, limit = 15) {
   const list = Array.isArray(songs) ? songs : new Array();
   const bannedWords = [
@@ -192,7 +201,6 @@ app.get("/api/artist-search", async (req, res) => {
   }
 });
 
-// Профиль исполнителя: 4 популярных плейлиста + альбомы + популярные треки
 app.get("/api/artist-profile", async (req, res) => {
   try {
     const artistId = (req.query.id || "").trim();
@@ -200,54 +208,50 @@ app.get("/api/artist-profile", async (req, res) => {
 
     let targetId = artistId;
     if (!targetId && name) {
-      const found = await ytmusic.searchArtists(name);
+      const found = await ytmusic.searchArtists(name).catch(() => new Array());
       if (Array.isArray(found) && found.length > 0) {
         targetId = found.at(0).artistId;
       }
     }
 
-    const [info, searchedAlbums, searchedPlaylists] = await Promise.all([
+    const [info, searchedAlbums, pl1, pl2, topSearch] = await Promise.all([
       targetId ? ytmusic.getArtist(targetId).catch(() => null) : Promise.resolve(null),
       name ? ytmusic.searchAlbums(name).catch(() => new Array()) : Promise.resolve(new Array()),
-      name ? ytmusic.searchPlaylists(`${name} лучшие треки`).catch(() => new Array()) : Promise.resolve(new Array())
+      name ? ytmusic.searchPlaylists(`${name} лучшие`).catch(() => new Array()) : Promise.resolve(new Array()),
+      name ? ytmusic.searchPlaylists(`${name} хиты`).catch(() => new Array()) : Promise.resolve(new Array()),
+      name ? ytmusic.searchSongs(`${name} лучшие треки`).catch(() => new Array()) : Promise.resolve(new Array())
     ]);
 
     const artistName = info?.name || name || "Исполнитель";
     const thumbs = Array.isArray(info?.thumbnails) ? info.thumbnails : new Array();
     const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
 
-    // 4 популярных плейлиста исполнителя (идут первыми на странице!)
-    const playlists = (Array.isArray(searchedPlaylists) ? searchedPlaylists : new Array())
-      .filter((p) => p && p.playlistId)
-      .slice(0, 4)
-      .map((p) => {
-        const pThumbs = Array.isArray(p.thumbnails) ? p.thumbnails : new Array();
-        const pCover = pThumbs.length > 0 ? pThumbs[pThumbs.length - 1].url : bestThumb;
-        return {
-          playlistId: p.playlistId,
-          title: p.name || `Плейлист: ${artistName}`,
-          subtitle: p.artist?.name || "Популярный плейлист",
-          thumbnail: pCover
-        };
+    const seenPl = new Set();
+    const playlists = new Array();
+    for (const p of [...(Array.isArray(pl1) ? pl1 : new Array()), ...(Array.isArray(pl2) ? pl2 : new Array())]) {
+      if (!p || !p.playlistId || seenPl.has(p.playlistId)) continue;
+      seenPl.add(p.playlistId);
+      const pThumbs = Array.isArray(p.thumbnails) ? p.thumbnails : new Array();
+      const pCover = pThumbs.length > 0 ? pThumbs[pThumbs.length - 1].url : bestThumb;
+      playlists.push({
+        playlistId: p.playlistId,
+        title: p.name || `Плейлист: ${artistName}`,
+        thumbnail: pCover
       });
+      if (playlists.length >= 4) break;
+    }
 
-    // Все альбомы и релизы исполнителя
     const combinedRaw = [
       ...(Array.isArray(info?.albums) ? info.albums : new Array()),
       ...(Array.isArray(info?.singles) ? info.singles : new Array()),
       ...(Array.isArray(searchedAlbums) ? searchedAlbums : new Array())
     ];
 
-    const seenAlbumIds = new Set();
+    const seenAlb = new Set();
     const albums = new Array();
-
     for (const a of combinedRaw) {
-      if (!a || !a.albumId || seenAlbumIds.has(a.albumId)) continue;
-      const aArtist = (a.artist?.name || "").toLowerCase();
-      if (aArtist && !aArtist.includes(artistName.toLowerCase()) && !artistName.toLowerCase().includes(aArtist)) {
-        continue;
-      }
-      seenAlbumIds.add(a.albumId);
+      if (!a || !a.albumId || seenAlb.has(a.albumId)) continue;
+      seenAlb.add(a.albumId);
       const aThumbs = Array.isArray(a.thumbnails) ? a.thumbnails : new Array();
       const aCover = aThumbs.length > 0 ? aThumbs[aThumbs.length - 1].url : bestThumb;
       albums.push({
@@ -256,31 +260,27 @@ app.get("/api/artist-profile", async (req, res) => {
         year: a.year || "",
         thumbnail: aCover
       });
-      if (albums.length >= 20) break;
+      if (albums.length >= 16) break;
     }
 
     let topSongs = formatSongs(info?.topSongs || new Array(), 10);
-    if (topSongs.length === 0 && artistName) {
-      const fallbackSongs = await ytmusic.searchSongs(`${artistName} лучшие треки`);
-      topSongs = formatSongs(fallbackSongs, 10);
+    if (topSongs.length === 0) {
+      topSongs = formatSongs(topSearch, 10);
     }
 
     res.json({
       artistId: targetId || "",
       name: artistName,
       description: info?.description || `Официальная страница исполнителя ${artistName}`,
-      thumbnail: bestThumb,
+      thumbnail: bestThumb || (topSongs.length > 0 ? topSongs.at(0).thumbnail : ""),
       playlists,
       albums,
       topSongs
     });
   } catch (error) {
-    console.error("Ошибка профиля артиста:", error);
     res.status(500).json({ error: "Artist failed" });
   }
 });
-
-// Загрузка треков популярного плейлиста артиста
 app.get("/api/playlist/:playlistId", async (req, res) => {
   try {
     const { playlistId } = req.params;
@@ -324,88 +324,6 @@ app.get("/api/album/:albumId", async (req, res) => {
   }
 });
 
-const appIconPng = createSolidPng(512, 512, 29, 185, 84);
-
-app.get("/icon.png", (req, res) => {
-  res.setHeader("Content-Type", "image/png");
-  res.send(appIconPng);
-});
-
-app.get("/health", (req, res) => {
-  res.status(200).send("OK");
-});
-
-function formatSongs(songs, limit = 15) {
-  const list = Array.isArray(songs) ? songs : new Array();
-  const bannedWords = [
-    "фильм", "серия", "выпуск", "интервью", "подкаст", "сборник",
-    "мегамикс", "1 hour", "10 hours", "час музыки", "full album", "караоке"
-  ];
-
-  const seenIds = new Set();
-  return list
-    .filter((song) => {
-      if (!song || !song.videoId || seenIds.has(song.videoId)) return false;
-      const dur = song.duration || 0;
-      const titleLower = (song.name || song.title || "").toLowerCase();
-      const hasBanned = bannedWords.some((w) => titleLower.includes(w));
-      if (hasBanned) return false;
-      const validDuration = dur === 0 || (dur >= 60 && dur <= 420);
-      if (validDuration) seenIds.add(song.videoId);
-      return validDuration;
-    })
-    .slice(0, limit)
-    .map((song) => {
-      const mins = Math.floor((song.duration || 0) / 60);
-      const secs = String((song.duration || 0) % 60).padStart(2, "0");
-      const timestamp = song.duration ? `${mins}:${secs}` : "";
-
-      const thumbs = Array.isArray(song.thumbnails) ? song.thumbnails : new Array();
-      const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
-
-      return {
-        videoId: song.videoId,
-        title: song.name || song.title,
-        author: song.artist?.name || song.artists?.name || "Исполнитель",
-        timestamp,
-        thumbnail: bestThumb,
-      };
-    });
-}
-
-function shuffleArray(arr) {
-  const copy = arr.slice();
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = copy[i];
-    copy[i] = copy[j];
-    copy[j] = tmp;
-  }
-  return copy;
-}
-
-async function buildArtistMix(queries, totalLimit = 15) {
-  const results = await Promise.all(
-    queries.map(async (q) => {
-      try {
-        const s = await ytmusic.searchSongs(q);
-        return formatSongs(s, 6);
-      } catch (e) {
-        return new Array();
-      }
-    })
-  );
-  const merged = shuffleArray(results.flat());
-  const unique = new Array();
-  const seen = new Set();
-  for (const t of merged) {
-    if (!seen.has(t.videoId)) {
-      seen.add(t.videoId);
-      unique.push(t);
-    }
-  }
-  return unique.slice(0, totalLimit);
-}
 app.get("/api/search", async (req, res) => {
   try {
     const query = req.query.q?.trim();
@@ -566,7 +484,7 @@ app.get("/api/upnext/:videoId", async (req, res) => {
           combined.push({
             videoId: item.videoId,
             title: item.title || "Рекомендация",
-            author: item.artists?.name || item.artist?.name || "Похожий трек",
+            author: extractAuthors(item, "Похожий трек"),
             timestamp: "",
             thumbnail: bestThumb,
           });
@@ -629,284 +547,9 @@ bot.command("start", async (ctx) => {
 });
 
 bot.catch((err) => console.error("Ошибка бота:", err));
-// 1. Поиск самого исполнителя (для карточки вверху поиска)
-app.get("/api/artist-search", async (req, res) => {
-  try {
-    const query = (req.query.q || "").trim();
-    if (!query) return res.json(null);
-
-    const artists = await ytmusic.searchArtists(query);
-    const list = Array.isArray(artists) ? artists : new Array();
-    const top = list.length > 0 ? list.at(0) : null;
-
-    if (!top || !top.artistId) return res.json(null);
-
-    const thumbs = Array.isArray(top.thumbnails) ? top.thumbnails : new Array();
-    const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
-
-    res.json({
-      artistId: top.artistId,
-      name: top.name || query,
-      thumbnail: bestThumb
-    });
-  } catch (error) {
-    res.json(null);
-  }
-});
-
-// 2. Полный профиль исполнителя: фото, описание, топ-треки и все альбомы/плейлисты
-app.get("/api/artist-profile", async (req, res) => {
-  try {
-    const artistId = (req.query.id || "").trim();
-    const name = (req.query.name || "").trim();
-
-    let targetId = artistId;
-    if (!targetId && name) {
-      const found = await ytmusic.searchArtists(name);
-      if (Array.isArray(found) && found.length > 0) {
-        targetId = found.at(0).artistId;
-      }
-    }
-
-    if (!targetId) {
-      const fallbackSongs = await ytmusic.searchSongs(name);
-      return res.json({
-        name: name || "Исполнитель",
-        description: "Популярные треки исполнителя",
-        thumbnail: "",
-        topSongs: formatSongs(fallbackSongs, 10),
-        albums: new Array()
-      });
-    }
-
-    const info = await ytmusic.getArtist(targetId);
-    const thumbs = Array.isArray(info.thumbnails) ? info.thumbnails : new Array();
-    const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
-
-    const topSongs = formatSongs(info.topSongs || new Array(), 10);
-
-    // Собираем все альбомы и синглы исполнителя
-    const rawAlbums = [
-      ...(Array.isArray(info.albums) ? info.albums : new Array()),
-      ...(Array.isArray(info.singles) ? info.singles : new Array())
-    ];
-
-    const albums = rawAlbums
-      .filter((a) => a && a.albumId)
-      .slice(0, 12)
-      .map((a) => {
-        const aThumbs = Array.isArray(a.thumbnails) ? a.thumbnails : new Array();
-        const aCover = aThumbs.length > 0 ? aThumbs[aThumbs.length - 1].url : bestThumb;
-        return {
-          albumId: a.albumId,
-          playlistId: a.playlistId || "",
-          title: a.name || "Альбом",
-          year: a.year || "",
-          thumbnail: aCover
-        };
-      });
-
-    res.json({
-      artistId: targetId,
-      name: info.name || name,
-      description: info.description || `Официальная страница исполнителя ${info.name || name}`,
-      thumbnail: bestThumb,
-      topSongs,
-      albums
-    });
-  } catch (error) {
-    console.error("Ошибка профиля артиста:", error);
-    res.status(500).json({ error: "Artist failed" });
-  }
-});
-
-// 3. Загрузка треков конкретного альбома/плейлиста исполнителя
-app.get("/api/album/:albumId", async (req, res) => {
-  try {
-    const { albumId } = req.params;
-    const albumData = await ytmusic.getAlbum(albumId);
-    const thumbs = Array.isArray(albumData.thumbnails) ? albumData.thumbnails : new Array();
-    const cover = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
-
-    const rawSongs = Array.isArray(albumData.songs) ? albumData.songs : new Array();
-    const tracks = rawSongs
-      .filter((s) => s && s.videoId)
-      .map((s) => {
-        const mins = Math.floor((s.duration || 0) / 60);
-        const secs = String((s.duration || 0) % 60).padStart(2, "0");
-        return {
-          videoId: s.videoId,
-          title: s.name || s.title,
-          author: s.artist?.name || albumData.artist?.name || "Исполнитель",
-          timestamp: s.duration ? `${mins}:${secs}` : "",
-          thumbnail: cover
-        };
-      });
-
-    res.json({
-      title: albumData.name || "Альбом",
-      artist: albumData.artist?.name || "",
-      cover,
-      tracks
-    });
-  } catch (error) {
-    res.json({ title: "Альбом", tracks: new Array() });
-  }
-});
-app.get("/api/artist-profile", async (req, res) => {
-  try {
-    const artistId = (req.query.id || "").trim();
-    const name = (req.query.name || "").trim();
-
-    let targetId = artistId;
-    if (!targetId && name) {
-      const found = await ytmusic.searchArtists(name);
-      if (Array.isArray(found) && found.length > 0) {
-        targetId = found.at(0).artistId;
-      }
-    }
-
-    // Параллельно запрашиваем профиль артиста и поиск всех его альбомов
-    const [info, searchedAlbums] = await Promise.all([
-      targetId ? ytmusic.getArtist(targetId).catch(() => null) : Promise.resolve(null),
-      name ? ytmusic.searchAlbums(name).catch(() => new Array()) : Promise.resolve(new Array())
-    ]);
-
-    const artistName = info?.name || name || "Исполнитель";
-    const thumbs = Array.isArray(info?.thumbnails) ? info.thumbnails : new Array();
-    const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
-
-    let topSongs = formatSongs(info?.topSongs || new Array(), 10);
-    if (topSongs.length === 0 && artistName) {
-      const fallbackSongs = await ytmusic.searchSongs(`${artistName} лучшие треки`);
-      topSongs = formatSongs(fallbackSongs, 10);
-    }
-
-    // Объединяем альбомы из профиля + синглы + все найденные альбомы через searchAlbums
-    const combinedRaw = [
-      ...(Array.isArray(info?.albums) ? info.albums : new Array()),
-      ...(Array.isArray(info?.singles) ? info.singles : new Array()),
-      ...(Array.isArray(searchedAlbums) ? searchedAlbums : new Array())
-    ];
-
-    const seenAlbumIds = new Set();
-    const albums = new Array();
-
-    for (const a of combinedRaw) {
-      if (!a || !a.albumId || seenAlbumIds.has(a.albumId)) continue;
-      // Фильтруем, чтобы в альбомы не попадали чужие сборники без имени артиста
-      const aArtist = (a.artist?.name || "").toLowerCase();
-      if (aArtist && !aArtist.includes(artistName.toLowerCase()) && !artistName.toLowerCase().includes(aArtist)) {
-        continue;
-      }
-      seenAlbumIds.add(a.albumId);
-      const aThumbs = Array.isArray(a.thumbnails) ? a.thumbnails : new Array();
-      const aCover = aThumbs.length > 0 ? aThumbs[aThumbs.length - 1].url : bestThumb;
-      albums.push({
-        albumId: a.albumId,
-        title: a.name || "Альбом",
-        year: a.year || "",
-        thumbnail: aCover
-      });
-      if (albums.length >= 24) break;
-    }
-
-    res.json({
-      artistId: targetId || "",
-      name: artistName,
-      description: info?.description || `Официальная страница исполнителя ${artistName}`,
-      thumbnail: bestThumb,
-      topSongs,
-      albums
-    });
-  } catch (error) {
-    console.error("Ошибка профиля артиста:", error);
-    res.status(500).json({ error: "Artist failed" });
-  }
-});
-app.get("/api/artist-profile", async (req, res) => {
-  try {
-    const artistId = (req.query.id || "").trim();
-    const name = (req.query.name || "").trim();
-
-    let targetId = artistId;
-    if (!targetId && name) {
-      const found = await ytmusic.searchArtists(name);
-      if (Array.isArray(found) && found.length > 0) {
-        targetId = found.at(0).artistId;
-      }
-    }
-
-    const [info, searchedAlbums, searchedPlaylists] = await Promise.all([
-      targetId ? ytmusic.getArtist(targetId).catch(() => null) : Promise.resolve(null),
-      name ? ytmusic.searchAlbums(name).catch(() => new Array()) : Promise.resolve(new Array()),
-      name ? ytmusic.searchPlaylists(name).catch(() => new Array()) : Promise.resolve(new Array())
-    ]);
-
-    const artistName = info?.name || name || "Исполнитель";
-    const thumbs = Array.isArray(info?.thumbnails) ? info.thumbnails : new Array();
-    const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
-
-    // 4 популярных плейлиста
-    const playlists = (Array.isArray(searchedPlaylists) ? searchedPlaylists : new Array())
-      .filter((p) => p && p.playlistId)
-      .slice(0, 4)
-      .map((p) => {
-        const pThumbs = Array.isArray(p.thumbnails) ? p.thumbnails : new Array();
-        const pCover = pThumbs.length > 0 ? pThumbs[pThumbs.length - 1].url : bestThumb;
-        return {
-          playlistId: p.playlistId,
-          title: p.name || `Плейлист: ${artistName}`,
-          thumbnail: pCover
-        };
-      });
-
-    // Все альбомы (без отсева из-за разницы Тимати / Timati!)
-    const combinedRaw = [
-      ...(Array.isArray(info?.albums) ? info.albums : new Array()),
-      ...(Array.isArray(info?.singles) ? info.singles : new Array()),
-      ...(Array.isArray(searchedAlbums) ? searchedAlbums : new Array())
-    ];
-
-    const seenAlbumIds = new Set();
-    const albums = new Array();
-
-    for (const a of combinedRaw) {
-      if (!a || !a.albumId || seenAlbumIds.has(a.albumId)) continue;
-      seenAlbumIds.add(a.albumId);
-      const aThumbs = Array.isArray(a.thumbnails) ? a.thumbnails : new Array();
-      const aCover = aThumbs.length > 0 ? aThumbs[aThumbs.length - 1].url : bestThumb;
-      albums.push({
-        albumId: a.albumId,
-        title: a.name || "Альбом",
-        year: a.year || "",
-        thumbnail: aCover
-      });
-      if (albums.length >= 16) break;
-    }
-
-    let topSongs = formatSongs(info?.topSongs || new Array(), 10);
-    if (topSongs.length === 0 && artistName) {
-      const fallbackSongs = await ytmusic.searchSongs(`${artistName} лучшие треки`);
-      topSongs = formatSongs(fallbackSongs, 10);
-    }
-
-    res.json({
-      artistId: targetId || "",
-      name: artistName,
-      description: info?.description || `Официальная страница исполнителя ${artistName}`,
-      thumbnail: bestThumb,
-      playlists,
-      albums,
-      topSongs
-    });
-  } catch (error) {
-    res.status(500).json({ error: "Artist failed" });
-  }
-});
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Сервер Spotify 7.5 (Daily Rotation) запущен на порту ${PORT}`);
+  console.log(`Сервер Spotify 8.0 (Multi-Artist & Profiles) запущен на порту ${PORT}`);
 });
 
 bot.start();
