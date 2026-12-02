@@ -70,6 +70,259 @@ function createSolidPng(width, height, r, g, b) {
     chunk("IEND", Buffer.alloc(0))
   ]);
 }
+// Вспомогательная функция: достаёт всех исполнителей трека через запятую (включая фиты)
+function extractAuthors(song, fallbackArtist = "Исполнитель") {
+  const names = new Array();
+  if (Array.isArray(song.artists) && song.artists.length > 0) {
+    song.artists.forEach((a) => {
+      if (a && a.name && !names.includes(a.name)) names.push(a.name);
+    });
+  } else if (song.artist && song.artist.name) {
+    names.push(song.artist.name);
+  }
+
+  // Если в названии трека указан фит (feat. / ft. / &), добавляем второго артиста
+  const titleStr = song.name || song.title || "";
+  const featMatch = titleStr.match(/(?:feat\.?|ft\.?|при уч\.?)\s*([^()[\]–-]+?)(?:[()[\]–-]|$)/i);
+  if (featMatch && featMatch[1]) {
+    featMatch[1].split(/[,&]/).forEach((part) => {
+      const clean = part.trim();
+      if (clean && !names.some((n) => n.toLowerCase() === clean.toLowerCase())) {
+        names.push(clean);
+      }
+    });
+  }
+
+  return names.length > 0 ? names.join(", ") : fallbackArtist;
+}
+
+function formatSongs(songs, limit = 15) {
+  const list = Array.isArray(songs) ? songs : new Array();
+  const bannedWords = [
+    "фильм", "серия", "выпуск", "интервью", "подкаст", "сборник",
+    "мегамикс", "1 hour", "10 hours", "час музыки", "full album", "караоке"
+  ];
+
+  const seenIds = new Set();
+  return list
+    .filter((song) => {
+      if (!song || !song.videoId || seenIds.has(song.videoId)) return false;
+      const dur = song.duration || 0;
+      const titleLower = (song.name || song.title || "").toLowerCase();
+      const hasBanned = bannedWords.some((w) => titleLower.includes(w));
+      if (hasBanned) return false;
+      const validDuration = dur === 0 || (dur >= 60 && dur <= 420);
+      if (validDuration) seenIds.add(song.videoId);
+      return validDuration;
+    })
+    .slice(0, limit)
+    .map((song) => {
+      const mins = Math.floor((song.duration || 0) / 60);
+      const secs = String((song.duration || 0) % 60).padStart(2, "0");
+      const timestamp = song.duration ? `${mins}:${secs}` : "";
+
+      const thumbs = Array.isArray(song.thumbnails) ? song.thumbnails : new Array();
+      const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
+
+      return {
+        videoId: song.videoId,
+        title: song.name || song.title,
+        author: extractAuthors(song),
+        timestamp,
+        thumbnail: bestThumb,
+      };
+    });
+}
+
+function shuffleArray(arr) {
+  const copy = arr.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
+async function buildArtistMix(queries, totalLimit = 15) {
+  const results = await Promise.all(
+    queries.map(async (q) => {
+      try {
+        const s = await ytmusic.searchSongs(q);
+        return formatSongs(s, 6);
+      } catch (e) {
+        return new Array();
+      }
+    })
+  );
+  const merged = shuffleArray(results.flat());
+  const unique = new Array();
+  const seen = new Set();
+  for (const t of merged) {
+    if (!seen.has(t.videoId)) {
+      seen.add(t.videoId);
+      unique.push(t);
+    }
+  }
+  return unique.slice(0, totalLimit);
+}
+
+app.get("/api/artist-search", async (req, res) => {
+  try {
+    const query = (req.query.q || "").trim();
+    if (!query) return res.json(null);
+
+    const artists = await ytmusic.searchArtists(query);
+    const list = Array.isArray(artists) ? artists : new Array();
+    const top = list.length > 0 ? list.at(0) : null;
+
+    if (!top || !top.artistId) return res.json(null);
+
+    const thumbs = Array.isArray(top.thumbnails) ? top.thumbnails : new Array();
+    const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
+
+    res.json({
+      artistId: top.artistId,
+      name: top.name || query,
+      thumbnail: bestThumb
+    });
+  } catch (error) {
+    res.json(null);
+  }
+});
+
+// Профиль исполнителя: 4 популярных плейлиста + альбомы + популярные треки
+app.get("/api/artist-profile", async (req, res) => {
+  try {
+    const artistId = (req.query.id || "").trim();
+    const name = (req.query.name || "").trim();
+
+    let targetId = artistId;
+    if (!targetId && name) {
+      const found = await ytmusic.searchArtists(name);
+      if (Array.isArray(found) && found.length > 0) {
+        targetId = found.at(0).artistId;
+      }
+    }
+
+    const [info, searchedAlbums, searchedPlaylists] = await Promise.all([
+      targetId ? ytmusic.getArtist(targetId).catch(() => null) : Promise.resolve(null),
+      name ? ytmusic.searchAlbums(name).catch(() => new Array()) : Promise.resolve(new Array()),
+      name ? ytmusic.searchPlaylists(`${name} лучшие треки`).catch(() => new Array()) : Promise.resolve(new Array())
+    ]);
+
+    const artistName = info?.name || name || "Исполнитель";
+    const thumbs = Array.isArray(info?.thumbnails) ? info.thumbnails : new Array();
+    const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
+
+    // 4 популярных плейлиста исполнителя (идут первыми на странице!)
+    const playlists = (Array.isArray(searchedPlaylists) ? searchedPlaylists : new Array())
+      .filter((p) => p && p.playlistId)
+      .slice(0, 4)
+      .map((p) => {
+        const pThumbs = Array.isArray(p.thumbnails) ? p.thumbnails : new Array();
+        const pCover = pThumbs.length > 0 ? pThumbs[pThumbs.length - 1].url : bestThumb;
+        return {
+          playlistId: p.playlistId,
+          title: p.name || `Плейлист: ${artistName}`,
+          subtitle: p.artist?.name || "Популярный плейлист",
+          thumbnail: pCover
+        };
+      });
+
+    // Все альбомы и релизы исполнителя
+    const combinedRaw = [
+      ...(Array.isArray(info?.albums) ? info.albums : new Array()),
+      ...(Array.isArray(info?.singles) ? info.singles : new Array()),
+      ...(Array.isArray(searchedAlbums) ? searchedAlbums : new Array())
+    ];
+
+    const seenAlbumIds = new Set();
+    const albums = new Array();
+
+    for (const a of combinedRaw) {
+      if (!a || !a.albumId || seenAlbumIds.has(a.albumId)) continue;
+      const aArtist = (a.artist?.name || "").toLowerCase();
+      if (aArtist && !aArtist.includes(artistName.toLowerCase()) && !artistName.toLowerCase().includes(aArtist)) {
+        continue;
+      }
+      seenAlbumIds.add(a.albumId);
+      const aThumbs = Array.isArray(a.thumbnails) ? a.thumbnails : new Array();
+      const aCover = aThumbs.length > 0 ? aThumbs[aThumbs.length - 1].url : bestThumb;
+      albums.push({
+        albumId: a.albumId,
+        title: a.name || "Альбом",
+        year: a.year || "",
+        thumbnail: aCover
+      });
+      if (albums.length >= 20) break;
+    }
+
+    let topSongs = formatSongs(info?.topSongs || new Array(), 10);
+    if (topSongs.length === 0 && artistName) {
+      const fallbackSongs = await ytmusic.searchSongs(`${artistName} лучшие треки`);
+      topSongs = formatSongs(fallbackSongs, 10);
+    }
+
+    res.json({
+      artistId: targetId || "",
+      name: artistName,
+      description: info?.description || `Официальная страница исполнителя ${artistName}`,
+      thumbnail: bestThumb,
+      playlists,
+      albums,
+      topSongs
+    });
+  } catch (error) {
+    console.error("Ошибка профиля артиста:", error);
+    res.status(500).json({ error: "Artist failed" });
+  }
+});
+
+// Загрузка треков популярного плейлиста артиста
+app.get("/api/playlist/:playlistId", async (req, res) => {
+  try {
+    const { playlistId } = req.params;
+    const videos = await ytmusic.getPlaylistVideos(playlistId);
+    res.json({ tracks: formatSongs(videos, 25) });
+  } catch (error) {
+    res.json({ tracks: new Array() });
+  }
+});
+
+app.get("/api/album/:albumId", async (req, res) => {
+  try {
+    const { albumId } = req.params;
+    const albumData = await ytmusic.getAlbum(albumId);
+    const thumbs = Array.isArray(albumData.thumbnails) ? albumData.thumbnails : new Array();
+    const cover = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
+
+    const rawSongs = Array.isArray(albumData.songs) ? albumData.songs : new Array();
+    const tracks = rawSongs
+      .filter((s) => s && s.videoId)
+      .map((s) => {
+        const mins = Math.floor((s.duration || 0) / 60);
+        const secs = String((s.duration || 0) % 60).padStart(2, "0");
+        return {
+          videoId: s.videoId,
+          title: s.name || s.title,
+          author: extractAuthors(s, albumData.artist?.name || "Исполнитель"),
+          timestamp: s.duration ? `${mins}:${secs}` : "",
+          thumbnail: cover
+        };
+      });
+
+    res.json({
+      title: albumData.name || "Альбом",
+      artist: albumData.artist?.name || "",
+      cover,
+      tracks
+    });
+  } catch (error) {
+    res.json({ title: "Альбом", tracks: new Array() });
+  }
+});
 
 const appIconPng = createSolidPng(512, 512, 29, 185, 84);
 
