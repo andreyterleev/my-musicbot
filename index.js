@@ -1,8 +1,6 @@
 import express from "express";
 import { Bot } from "grammy";
 import YTMusic from "ytmusic-api";
-import { Innertube, UniversalCache } from "youtubei.js";
-import { Readable } from "stream";
 import path from "path";
 import zlib from "zlib";
 import { fileURLToPath } from "url";
@@ -22,20 +20,8 @@ try {
 } catch (e) {
   console.error("YTMusic init warning:", e.message);
 }
-let innertube = null;
-async function getInnertube() {
-  if (!innertube) {
-    innertube = await Innertube.create({
-      cache: new UniversalCache(false),
-      generate_session_locally: true
-    });
-  }
-  return innertube;
-}
-getInnertube().catch(() => {});
 
 app.use(express.static(path.join(__dirname, "public")));
-
 function createSolidPng(width, height, r, g, b) {
   const rowSize = width * 4 + 1;
   const raw = Buffer.alloc(rowSize * height);
@@ -93,85 +79,6 @@ app.get("/icon.png", (req, res) => {
 });
 app.get("/health", (req, res) => {
   res.status(200).send("OK");
-});
-app.get("/api/stream/:videoId", async (req, res) => {
-  const { videoId } = req.params;
-  if (!videoId || !/^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
-    return res.status(400).end();
-  }
-
-  try {
-    const yt = await getInnertube();
-    const clients = ["IOS", "ANDROID", "WEB"];
-    let audioUrl = null;
-    let mimeType = "audio/mp4";
-
-    for (const client of clients) {
-      try {
-        const info = await yt.getBasicInfo(videoId, client);
-        const format = info.chooseFormat({ type: "audio", quality: "best" });
-        if (format) {
-          const url = format.decipher(yt.session.player);
-          if (url) {
-            audioUrl = url;
-            mimeType = (format.mime_type || "audio/mp4").split(";").at(0);
-            break;
-          }
-        }
-      } catch (e) {}
-    }
-    if (!audioUrl) {
-      const pipedHosts = [
-        "https://kavin.rocks",
-        "https://tokhmi.xyz",
-        "https://piped.yt"
-      ];
-      for (const host of pipedHosts) {
-        try {
-          const pr = await fetch(`${host}/streams/${videoId}`);
-          if (pr.ok) {
-            const pd = await pr.json();
-            const list = pd.audioStreams || [];
-            const best = list.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0)).at(0);
-            if (best && best.url) {
-              audioUrl = best.url;
-              mimeType = best.mimeType || "audio/mp4";
-              break;
-            }
-          }
-        } catch (e) {}
-      }
-    }
-
-    if (!audioUrl) return res.status(404).end();
-    const headers = {
-      "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15"
-    };
-    if (req.headers.range) {
-      headers["Range"] = req.headers.range;
-    }
-
-    const upstream = await fetch(audioUrl, { headers });
-    if (!upstream.ok && upstream.status !== 206) {
-      return res.status(502).end();
-    }
-
-    res.status(upstream.status);
-    res.setHeader("Content-Type", upstream.headers.get("content-type") || mimeType);
-    res.setHeader("Accept-Ranges", "bytes");
-    const cLen = upstream.headers.get("content-length");
-    const cRange = upstream.headers.get("content-range");
-    if (cLen) res.setHeader("Content-Length", cLen);
-    if (cRange) res.setHeader("Content-Range", cRange);
-
-    if (upstream.body) {
-      Readable.fromWeb(upstream.body).pipe(res);
-    } else {
-      res.end();
-    }
-  } catch (err) {
-    if (!res.headersSent) res.status(500).end();
-  }
 });
 function isRemixOrGarbage(titleStr) {
   const low = (titleStr || "").toLowerCase();
@@ -405,7 +312,6 @@ app.get("/api/home", async (req, res) => {
     res.status(500).json({ error: "Home failed" });
   }
 });
-
 app.get("/api/mood-playlists", async (req, res) => {
   try {
     const rawSeeds = (req.query.seeds || "").trim();
@@ -439,7 +345,6 @@ app.get("/api/mood-playlists", async (req, res) => {
     res.json(new Array());
   }
 });
-
 app.get("/api/upnext/:videoId", async (req, res) => {
   try {
     const { videoId } = req.params;
@@ -500,6 +405,6 @@ bot.command("start", async (ctx) => {
 
 bot.catch((err) => console.error("Ошибка бота:", err));
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Сервер Spotify 10.0 (Pure Audio Stream) на порту ${PORT}`);
+  console.log(`Сервер Spotify 11.0 на порту ${PORT}`);
   bot.start();
 });
