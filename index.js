@@ -657,6 +657,117 @@ app.get("/api/playlist/:playlistId", async (req, res) => {
     res.json({ tracks: new Array() });
   }
 });
+// Проверка на ремиксы, биты, замедленные версии и каверы
+function isRemixOrGarbage(titleStr) {
+  const low = (titleStr || "").toLowerCase();
+  const bad = [
+    "remix", "ремикс", "slowed", "sped up", "nightcore", "8d",
+    "type beat", "instrumental", "минус", "караоке", "cover", "кавер",
+    "2024", "2025", "2026", "mashup", "мэшап", "bootleg"
+  ];
+  return bad.some((w) => low.includes(w));
+}
+
+app.get("/api/artist-profile", async (req, res) => {
+  try {
+    const artistId = (req.query.id || "").trim();
+    const name = (req.query.name || "").trim();
+
+    let targetId = artistId;
+    if (!targetId && name) {
+      const found = await ytmusic.searchArtists(name).catch(() => new Array());
+      if (Array.isArray(found) && found.length > 0) {
+        targetId = found.at(0).artistId;
+      }
+    }
+
+    const [info, searchedAlbums, topSearch] = await Promise.all([
+      targetId ? ytmusic.getArtist(targetId).catch(() => null) : Promise.resolve(null),
+      name ? ytmusic.searchAlbums(name).catch(() => new Array()) : Promise.resolve(new Array()),
+      name ? ytmusic.searchSongs(name).catch(() => new Array()) : Promise.resolve(new Array())
+    ]);
+
+    const artistName = info?.name || name || "Исполнитель";
+    const qLow = name.toLowerCase();
+    const aLow = artistName.toLowerCase();
+
+    // Строгая проверка, что автор — именно этот исполнитель
+    const isExactArtist = (authorStr) => {
+      if (!authorStr) return false;
+      const authors = authorStr.split(",").map((s) => s.trim().toLowerCase());
+      return authors.some((au) => (qLow && au === qLow) || (aLow && au === aLow));
+    };
+
+    const thumbs = Array.isArray(info?.thumbnails) ? info.thumbnails : new Array();
+    const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
+
+    // 1. Только официальные альбомы этого исполнителя (без ремиксов и левых сборников)
+    const officialRaw = [
+      ...(Array.isArray(info?.albums) ? info.albums : new Array()),
+      ...(Array.isArray(info?.singles) ? info.singles : new Array())
+    ];
+    const extraRaw = (Array.isArray(searchedAlbums) ? searchedAlbums : new Array())
+      .filter((a) => isExactArtist(a?.artist?.name) && !isRemixOrGarbage(a?.name));
+
+    const seenAlb = new Set();
+    const albums = new Array();
+    for (const a of [...officialRaw, ...extraRaw]) {
+      if (!a || !a.albumId || seenAlb.has(a.albumId)) continue;
+      if (isRemixOrGarbage(a.name)) continue;
+      seenAlb.add(a.albumId);
+      const aThumbs = Array.isArray(a.thumbnails) ? a.thumbnails : new Array();
+      const aCover = aThumbs.length > 0 ? aThumbs[aThumbs.length - 1].url : bestThumb;
+      albums.push({
+        albumId: a.albumId,
+        title: a.name || "Альбом",
+        year: a.year || "",
+        thumbnail: aCover
+      });
+      if (albums.length >= 20) break;
+    }
+
+    // 2. Только оригинальные популярные треки самого исполнителя (без ремиксов и левых авторов)
+    let topSongs = formatSongs(info?.topSongs || new Array(), 25)
+      .filter((t) => !isRemixOrGarbage(t.title))
+      .slice(0, 15);
+
+    if (topSongs.length < 5) {
+      const searchedClean = formatSongs(topSearch, 40)
+        .filter((t) => isExactArtist(t.author) && !isRemixOrGarbage(t.title));
+      const seenIds = new Set(topSongs.map((t) => t.videoId));
+      for (const s of searchedClean) {
+        if (!seenIds.has(s.videoId)) {
+          seenIds.add(s.videoId);
+          topSongs.push(s);
+        }
+        if (topSongs.length >= 15) break;
+      }
+    }
+
+    res.json({
+      artistId: targetId || "",
+      name: artistName,
+      description: info?.description || `Официальная страница исполнителя ${artistName}`,
+      thumbnail: bestThumb || (topSongs.length > 0 ? topSongs.at(0).thumbnail : ""),
+      playlists: new Array(),
+      albums,
+      topSongs
+    });
+  } catch (error) {
+    res.status(500).json({ error: "Artist failed" });
+  }
+});
+
+app.get("/api/playlist/:playlistId", async (req, res) => {
+  try {
+    const { playlistId } = req.params;
+    const videos = await ytmusic.getPlaylistVideos(playlistId);
+    const tracks = formatSongs(videos, 30).filter((t) => !isRemixOrGarbage(t.title));
+    res.json({ tracks: tracks.slice(0, 25) });
+  } catch (error) {
+    res.json({ tracks: new Array() });
+  }
+});
 
 bot.catch((err) => console.error("Ошибка бота:", err));
 
