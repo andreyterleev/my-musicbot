@@ -1605,6 +1605,30 @@
     }, 12000);
 
     loadSmartHome(false);
+        window.addEventListener("message", function(e) {
+      if (!e.data || typeof e.data !== "string") return;
+      try {
+        var msg = JSON.parse(e.data);
+        if (msg.event === "infoDelivery" && msg.info) {
+          if (typeof msg.info.duration === "number" && msg.info.duration > 0) {
+            fakeDur = msg.info.duration;
+          }
+          if (typeof msg.info.currentTime === "number") {
+            fakeCur = msg.info.currentTime;
+          }
+          if (msg.info.playerState === 0) {
+            if (isRepeat) {
+              fakeCur = 0;
+              sendYtCmd("seekTo", [0, true]);
+              sendYtCmd("playVideo");
+            } else {
+              playNext();
+            }
+          }
+        }
+      } catch (err) {}
+    });
+
   </script>
 </body>
 </html>
