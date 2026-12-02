@@ -21,7 +21,7 @@
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html { font-size: 19px; background: #121212; }
     @media (min-width: 768px) { html { font-size: 28px; } }
-           body {
+    body {
       background: linear-gradient(180deg, #1b2820 0%, #121212 24%, #121212 100%);
       color: #fff;
       font-family: -apple-system, BlinkMacSystemFont, sans-serif;
@@ -30,8 +30,6 @@
       margin: 0;
       min-height: 100vh;
     }
-
-
     svg { display: block; flex-shrink: 0; }
     h2 {
       margin: 0 0 0.75rem 0;
@@ -232,8 +230,7 @@
       padding: 0.4rem;
       border-radius: 0.4rem;
       cursor: pointer;
-            background: rgba(24, 24, 24, 0.62);
-      backdrop-filter: blur(10px);
+      background: rgba(24, 24, 24, 0.72);
     }
     .track:active { background: #242424; }
     .track.active { background: #16291d; }
@@ -431,7 +428,7 @@
       font-size: 0.82rem;
       cursor: pointer;
     }
-              #yt-box {
+    #yt-box {
       position: fixed;
       bottom: 3.2rem;
       left: 0;
@@ -449,13 +446,13 @@
       height: 100%;
       border: 0;
     }
-
     .player {
       position: fixed;
       bottom: 3.2rem;
       left: 0;
       right: 0;
-      background: #181818;
+      background: rgba(24, 24, 24, 0.88);
+      backdrop-filter: blur(12px);
       padding: 0.45rem 0.75rem;
       border-top: 1px solid #282828;
       display: flex;
@@ -543,7 +540,8 @@
   </div>
   <div class="playlist-bar" id="playlistBar" style="display:none;"></div>
   <div id="results"></div>
-  <div id="yt-box"><div id="ytPlayer"></div></div>
+  <div id="yt-box"></div>
+
   <div class="full-player" id="fullPlayer">
     <div class="fp-top">
       <button class="fp-close" onclick="closeFullPlayer()">
@@ -640,7 +638,7 @@
     <div class="player-info-row">
       <img id="playerCover" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" />
       <div class="player-meta">
-        <div id="nowPlaying">Загрузка плеера...</div>
+        <div id="nowPlaying">Готов к работе</div>
         <div id="nowAuthor">Выбери любой трек</div>
       </div>
       <button class="action-btn" onclick="event.stopPropagation();openCurrentAddToPlaylist()" title="В плейлист">
@@ -690,6 +688,7 @@
       </div>
     </div>
   </div>
+
   <div class="bottom-nav">
     <button class="nav-item active" onclick="switchTab('home',this)">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
@@ -730,9 +729,9 @@
       }
     }, 300);
 
-       var ytHost = "www." + "you" + "tube.com";
+    var ytHost = "www." + "you" + "tube.com";
     var ytBox = document.getElementById("yt-box");
-    var progressTimer = null, sleepTimerId = null, fakeCur = 0, fakeDur = 210, isPlaying = false;
+    var progressTimer = null, sleepTimerId = null, fakeCur = 0, fakeDur = 200, isPlaying = false, switchingNext = false;
     var currentTab = "home", queue = new Array(), currentIndex = -1, currentTrack = null;
     var isRepeat = false, isShuffle = false, waveMode = true, userPaused = false;
     var playedHistory = new Set(), cachedAutoPlaylists = null;
@@ -741,9 +740,6 @@
     var userPlaylists = JSON.parse(localStorage.getItem("user_playlists") || "{}");
     var searchHistory = JSON.parse(localStorage.getItem("search_history") || "[]");
     var activePlaylistName = "__LIKED__";
-
-    document.getElementById("nowPlaying").innerText = "Готов к работе";
-    document.getElementById("fpTitle").innerText = "Готов к работе";
 
     function sendYtCmd(func, args) {
       var fr = document.getElementById("ytFrame");
@@ -758,6 +754,45 @@
       }
     }
 
+    function handleTrackEnd() {
+      if (switchingNext) return;
+      if (isRepeat) {
+        fakeCur = 0;
+        sendYtCmd("seekTo", [0, true]);
+        sendYtCmd("playVideo");
+      } else {
+        switchingNext = true;
+        playNext().finally(function() {
+          setTimeout(function() { switchingNext = false; }, 1500);
+        });
+      }
+    }
+
+    window.addEventListener("message", function(e) {
+      if (!e.data || typeof e.data !== "string") return;
+      try {
+        var msg = JSON.parse(e.data);
+        if (msg.info) {
+          if (typeof msg.info.duration === "number" && msg.info.duration > 5) {
+            fakeDur = msg.info.duration;
+          }
+          if (typeof msg.info.currentTime === "number" && msg.info.currentTime >= 0) {
+            fakeCur = msg.info.currentTime;
+          }
+          if (msg.info.playerState === 0) {
+            handleTrackEnd();
+          } else if (msg.info.playerState === 1) {
+            isPlaying = true;
+          }
+        }
+        if (msg.event === "onStateChange" && msg.info === 0) {
+          handleTrackEnd();
+        }
+        if (msg.event === "onError") {
+          handleTrackEnd();
+        }
+      } catch (err) {}
+    });
     function getGreeting() {
       var h = new Date().getHours();
       if (h >= 5 && h < 12) return "Доброе утро";
@@ -804,7 +839,7 @@
     }
 
     function parseTimestamp(ts) {
-      if (!ts || ts.indexOf(":") === -1) return 210;
+      if (!ts || ts.indexOf(":") === -1) return 200;
       var p = ts.split(":");
       return (Number(p[0]) || 0) * 60 + (Number(p[1]) || 0);
     }
@@ -819,14 +854,9 @@
       progressTimer = setInterval(function() {
         if (!isPlaying || !currentTrack) return;
         fakeCur += 0.5;
-        if (fakeCur >= fakeDur) {
-          if (isRepeat) {
-            fakeCur = 0;
-            sendYtCmd("seekTo", [0, true]);
-          } else {
-            playNext();
-            return;
-          }
+        if (fakeDur > 5 && fakeCur >= fakeDur - 0.5) {
+          handleTrackEnd();
+          return;
         }
         var pct = Math.min(100, (fakeCur / fakeDur) * 100);
         document.getElementById("seekBar").value = pct;
@@ -856,7 +886,6 @@
         document.getElementById("fpPlayPauseBtn").innerHTML = ICON_PAUSE_LG;
       }
     }
-
     function toggleRepeat() {
       isRepeat = !isRepeat;
       document.getElementById("repeatBtn").classList.toggle("active-mode", isRepeat);
@@ -922,6 +951,7 @@
     });
     function openFullPlayer() { if (currentTrack) document.getElementById("fullPlayer").style.display = "flex"; }
     function closeFullPlayer() { document.getElementById("fullPlayer").style.display = "none"; }
+
     function openSleepTimer() {
       var body = document.getElementById("modalBody");
       document.getElementById("modalTitle").innerText = "Таймер сна";
@@ -946,7 +976,10 @@
             document.getElementById("fpHeaderLabel").innerText = "Сон через " + mins + " мин";
             sleepTimerId = setTimeout(function() {
               userPaused = true;
-              if (player && isReady) player.pauseVideo();
+              isPlaying = false;
+              sendYtCmd("pauseVideo");
+              document.getElementById("playPauseBtn").innerHTML = ICON_PLAY_SM;
+              document.getElementById("fpPlayPauseBtn").innerHTML = ICON_PLAY_LG;
               document.getElementById("sleepBtn").style.color = "#b3b3b3";
               document.getElementById("fpHeaderLabel").innerText = "Сейчас играет";
             }, mins * 60000);
@@ -1126,6 +1159,7 @@
       var list = activePlaylistName === "__LIKED__" ? likedTracks : (userPlaylists[activePlaylistName] || new Array());
       renderTracks(list, null, true);
     }
+
     function toggleWaveMode(btn) {
       waveMode = !waveMode;
       btn.style.opacity = waveMode ? "1" : "0.45";
@@ -1153,32 +1187,25 @@
         startPlayback(queue.at(currentIndex));
       }
     }
-
     function startPlayback(track) {
       currentTrack = track;
       userPaused = false;
+      fakeCur = 0;
+      fakeDur = parseTimestamp(track.timestamp);
+      isPlaying = true;
       playedHistory.add(track.videoId);
       recentTracks = [track].concat(recentTracks.filter(function(t) { return t.videoId !== track.videoId; })).slice(0, 10);
       localStorage.setItem("recent_tracks", JSON.stringify(recentTracks));
-      document.getElementById("nowPlaying").innerText = "Загрузка: " + track.title;
-      document.getElementById("fpTitle").innerText = "Загрузка: " + track.title;
+      document.getElementById("nowPlaying").innerText = track.title;
+      document.getElementById("fpTitle").innerText = track.title;
       document.getElementById("fpHeaderLabel").innerText = "Сейчас играет";
+      document.getElementById("playPauseBtn").innerHTML = ICON_PAUSE_SM;
+      document.getElementById("fpPlayPauseBtn").innerHTML = ICON_PAUSE_LG;
       renderClickableAuthors(document.getElementById("nowAuthor"), track.author);
       renderClickableAuthors(document.getElementById("fpAuthor"), track.author, closeFullPlayer);
       if (track.thumbnail) {
         document.getElementById("playerCover").src = track.thumbnail;
         document.getElementById("fpCover").src = track.thumbnail;
-              fakeCur = 0;
-      fakeDur = parseTimestamp(track.timestamp);
-      isPlaying = true;
-      document.getElementById("nowPlaying").innerText = track.title;
-      document.getElementById("fpTitle").innerText = track.title;
-      document.getElementById("playPauseBtn").innerHTML = ICON_PAUSE_SM;
-      document.getElementById("fpPlayPauseBtn").innerHTML = ICON_PAUSE_LG;
-      var embedUrl = "https://" + ytHost + "/embed/" + track.videoId + "?autoplay=1&playsinline=1&controls=0&rel=0&enablejsapi=1";
-      ytBox.innerHTML = '<iframe id="ytFrame" src="' + embedUrl + '" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
-      startProgress();
-
       }
       updatePlayerLikeIcon();
       if ("mediaSession" in navigator) {
@@ -1190,26 +1217,24 @@
           artwork: art
         });
         navigator.mediaSession.playbackState = "playing";
-        navigator.mediaSession.setActionHandler("play", function() { if (player && isReady) player.playVideo(); });
-        navigator.mediaSession.setActionHandler("pause", function() { if (player && isReady) player.pauseVideo(); });
+        navigator.mediaSession.setActionHandler("play", togglePlayPause);
+        navigator.mediaSession.setActionHandler("pause", togglePlayPause);
         navigator.mediaSession.setActionHandler("previoustrack", prevTrack);
         navigator.mediaSession.setActionHandler("nexttrack", playNext);
       }
-      if (player && isReady) {
-        player.mute();
-        player.loadVideoById(track.videoId);
-        player.playVideo();
-        setTimeout(function() {
-          var v = Number(localStorage.getItem("player_volume") || "100");
-          if (player && player.unMute && v > 0) {
-            player.unMute();
-            player.setVolume(v);
-          }
-        }, 350);
-      } else {
-        pendingTrack = track;
-      }
+      var embedUrl = "https://" + ytHost + "/embed/" + track.videoId + "?autoplay=1&playsinline=1&controls=0&rel=0&enablejsapi=1";
+      ytBox.innerHTML = '<iframe id="ytFrame" src="' + embedUrl + '" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
+      var fr = document.getElementById("ytFrame");
+      fr.onload = function() {
+        try {
+          fr.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1 }), "*");
+          fr.contentWindow.postMessage(JSON.stringify({ event: "command", func: "addEventListener", args: ["onStateChange"] }), "*");
+          fr.contentWindow.postMessage(JSON.stringify({ event: "command", func: "addEventListener", args: ["onError"] }), "*");
+        } catch (e) {}
+      };
+      startProgress();
     }
+
     function openTrackCollection(title, tracks, onBack) {
       var res = document.getElementById("results");
       res.innerHTML = "";
@@ -1285,6 +1310,7 @@
           hero.appendChild(bio);
         }
         resDiv.appendChild(hero);
+
         if (p.albums && p.albums.length) {
           var ha = document.createElement("div");
           ha.className = "section-title";
@@ -1327,7 +1353,6 @@
         showStatus("Ошибка загрузки профиля");
       }
     }
-
     function saveSearchQuery(q) {
       var clean = (q || "").trim();
       if (clean.length < 2) return;
@@ -1390,6 +1415,7 @@
         resDiv.appendChild(row);
       });
     }
+
     function switchTab(tab, el) {
       currentTab = tab;
       document.querySelectorAll(".nav-item").forEach(function(n) { n.classList.remove("active"); });
@@ -1475,7 +1501,6 @@
         c.appendChild(tx);
         grid.appendChild(c);
       });
-
       if (recentTracks.length) {
         var hr = document.createElement("div");
         hr.className = "section-title";
@@ -1598,46 +1623,7 @@
       else if (e.code === "MediaTrackPrevious") { e.preventDefault(); prevTrack(); }
     });
 
-    setInterval(function() {
-      if (currentTrack && !userPaused && player && isReady && player.getPlayerState && player.getPlayerState() === 2) {
-        player.playVideo();
-      }
-    }, 12000);
-
     loadSmartHome(false);
-        window.addEventListener("message", function(e) {
-      if (!e.data || typeof e.data !== "string") return;
-      try {
-        var msg = JSON.parse(e.data);
-        if (msg.event === "infoDelivery" && msg.info) {
-          if (typeof msg.info.duration === "number" && msg.info.duration > 0) {
-            fakeDur = msg.info.duration;
-          }
-          if (typeof msg.info.currentTime === "number") {
-            fakeCur = msg.info.currentTime;
-          }
-          if (msg.info.playerState === 0) {
-            if (isRepeat) {
-              fakeCur = 0;
-              sendYtCmd("seekTo", [0, true]);
-              sendYtCmd("playVideo");
-            } else {
-              playNext();
-            }
-          }
-        }
-      } catch (err) {}
-    });
-      var embedUrl = "https://" + ytHost + "/embed/" + track.videoId + "?autoplay=1&playsinline=1&controls=0&rel=0&enablejsapi=1";
-      ytBox.innerHTML = '<iframe id="ytFrame" src="' + embedUrl + '" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
-      var fr = document.getElementById("ytFrame");
-      fr.onload = function() {
-        try {
-          fr.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1 }), "*");
-        } catch (e) {}
-      };
-      startProgress();
-
   </script>
 </body>
 </html>
