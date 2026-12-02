@@ -754,7 +754,7 @@
         if (i < arr.length - 1) el.appendChild(document.createTextNode(", "));
       });
     }
-       window.onYouTubeIframeAPIReady = function() {
+           window.onYouTubeIframeAPIReady = function() {
       player = new YT.Player("ytPlayer", {
         height: "100%",
         width: "100%",
@@ -763,9 +763,8 @@
           controls: 0,
           playsinline: 1,
           rel: 0,
-          mute: 1,
-          enablejsapi: 1,
-          origin: window.location.origin
+          fs: 0,
+          iv_load_policy: 3
         },
         events: {
           onReady: function() {
@@ -784,12 +783,10 @@
             var b2 = document.getElementById("fpPlayPauseBtn");
             if (e.data === YT.PlayerState.PLAYING) {
               var v = Number(localStorage.getItem("player_volume") || "100");
-              setTimeout(function() {
-                if (player && player.unMute && v > 0) {
-                  player.unMute();
-                  player.setVolume(v);
-                }
-              }, 250);
+              if (v > 0 && player.unMute) {
+                player.unMute();
+                player.setVolume(v);
+              }
               b1.innerHTML = ICON_PAUSE_SM;
               b2.innerHTML = ICON_PAUSE_LG;
               if (currentTrack) {
@@ -797,8 +794,8 @@
                 renderClickableAuthors(document.getElementById("fpAuthor"), currentTrack.author, closeFullPlayer);
               }
               startProgress();
-            } else if (e.data === YT.PlayerState.CUED) {
-              player.playVideo();
+            } else if (e.data === YT.PlayerState.CUED || e.data === YT.PlayerState.UNSTARTED) {
+              if (currentTrack && !userPaused) player.playVideo();
             } else if (e.data === YT.PlayerState.ENDED) {
               if (isRepeat) {
                 player.seekTo(0);
@@ -833,6 +830,7 @@
         }
       });
     };
+
 
     function fmt(s) {
       s = Math.floor(s || 0);
@@ -1499,6 +1497,13 @@
         player.playVideo();
       }
     }, 12000);
+      if (player && isReady) {
+        player.mute();
+        player.loadVideoById(track.videoId);
+        player.playVideo();
+      } else {
+        pendingTrack = track;
+      }
 
     loadSmartHome(false);
   </script>
