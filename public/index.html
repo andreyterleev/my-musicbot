@@ -549,40 +549,79 @@
     }
 
     var input = document.getElementById("searchInput"), clearBtn = document.getElementById("clearBtn"), timeout = null, ctrl = null;
-    async function performSearch(q) {
-      q = q.trim(); if (!q) { document.getElementById("results").innerHTML = ""; return; }
-      if (ctrl) ctrl.abort(); ctrl = new AbortController(); showStatus("Поиск...");
+        async function performSearch(q) {
+      q = q.trim();
+      if (!q) { document.getElementById("results").innerHTML = ""; return; }
+      if (ctrl) ctrl.abort();
+      ctrl = new AbortController();
+      showStatus("Поиск...");
       try {
         var r = await Promise.all([
           fetch("/api/artist-search?q=" + encodeURIComponent(q), { signal: ctrl.signal }).then(function(x) { return x.json(); }).catch(function() { return null; }),
           fetch("/api/search?q=" + encodeURIComponent(q), { signal: ctrl.signal }).then(function(x) { return x.json(); })
         ]);
         if (currentTab === "search" && input.value.trim() !== q) return;
-        var resDiv = document.getElementById("results"); resDiv.innerHTML = "";
-        var artistMatch = r.at(0), tracks = r.at(1) || new Array();
+        var resDiv = document.getElementById("results");
+        resDiv.innerHTML = "";
+        var artistMatch = r.at(0);
+        var tracks = r.at(1) || new Array();
         if (artistMatch && artistMatch.name) {
-var ac = document.createElement("div"); ac.className = "artist-search-card";
-ac.onclick = function() { openArtistProfile(artistMatch.artistId, artistMatch.name); };
-var im = document.createElement("img"); im.src = artistMatch.thumbnail || "";
-var inf = document.createElement("div");
-var nm = document.createElement("div"); nm.style.cssText = "font-weight:700;font-size:0.95rem;"; nm.innerText = artistMatch.name;
-var sb = document.createElement("div"); sb.style.cssText = "font-size:0.72rem
-;color:#1DB954;"; sb.innerText = "Исполнитель • Открыть профиль";
-inf.appendChild(nm); inf.appendChild(sb); ac.appendChild(im); ac.appendChild(inf); resDiv.appendChild(ac);
-}
-var tb = document.createElement("div"); resDiv.appendChild(tb); renderTracks(tracks, tb);
-} catch (e) { if (e.name !== "AbortError") showStatus("Ошибка поиска"); }
-}
-input.addEventListener("input", function() { clearBtn.style.display = input.value ? "block" : "none"; clearTimeout(timeout); timeout = setTimeout(function() { performSearch(input.value); }, 450); });
-clearBtn.addEventListener("click", function() { if (ctrl) ctrl.abort(); input.value = ""; clearBtn.style.display = "none"; document.getElementById("results").innerHTML = ""; });
-document.addEventListener("keydown", function(e) {
-var tg = document.activeElement ? document.activeElement.tagName.toLowerCase() : "";
-if (tg === "input" || tg === "textarea") return;
-if (e.code === "MediaPlayPause" || e.code === "Space") { e.preventDefault(); togglePlayPause(); }
-else if (e.code === "MediaTrackNext") { e.preventDefault(); playNext(); }
-else if (e.code === "MediaTrackPrevious") { e.preventDefault(); prevTrack(); }
-});
-setInterval(function() {
-if (currentTrack && !userPaused && player && isReady && player.getPlayerState && player.getPlayerState() === 2) player.playVideo();
-}, 12000);
-loadSmartHome(false);
+          var ac = document.createElement("div");
+          ac.className = "artist-search-card";
+          ac.onclick = function() { openArtistProfile(artistMatch.artistId, artistMatch.name); };
+          var im = document.createElement("img");
+          im.src = artistMatch.thumbnail || "";
+          var inf = document.createElement("div");
+          var nm = document.createElement("div");
+          nm.style.fontWeight = "700";
+          nm.style.fontSize = "0.95rem";
+          nm.innerText = artistMatch.name;
+          var sb = document.createElement("div");
+          sb.style.fontSize = "0.72rem";
+          sb.style.color = "#1DB954";
+          sb.innerText = "Исполнитель • Открыть профиль";
+          inf.appendChild(nm);
+          inf.appendChild(sb);
+          ac.appendChild(im);
+          ac.appendChild(inf);
+          resDiv.appendChild(ac);
+        }
+        var tb = document.createElement("div");
+        resDiv.appendChild(tb);
+        renderTracks(tracks, tb);
+      } catch (e) {
+        if (e.name !== "AbortError") showStatus("Ошибка поиска");
+      }
+    }
+
+    input.addEventListener("input", function() {
+      clearBtn.style.display = input.value ? "block" : "none";
+      clearTimeout(timeout);
+      timeout = setTimeout(function() { performSearch(input.value); }, 450);
+    });
+
+    clearBtn.addEventListener("click", function() {
+      if (ctrl) ctrl.abort();
+      input.value = "";
+      clearBtn.style.display = "none";
+      document.getElementById("results").innerHTML = "";
+    });
+
+    document.addEventListener("keydown", function(e) {
+      var tg = document.activeElement ? document.activeElement.tagName.toLowerCase() : "";
+      if (tg === "input" || tg === "textarea") return;
+      if (e.code === "MediaPlayPause" || e.code === "Space") { e.preventDefault(); togglePlayPause(); }
+      else if (e.code === "MediaTrackNext") { e.preventDefault(); playNext(); }
+      else if (e.code === "MediaTrackPrevious") { e.preventDefault(); prevTrack(); }
+    });
+
+    setInterval(function() {
+      if (currentTrack && !userPaused && player && isReady && player.getPlayerState && player.getPlayerState() === 2) {
+        player.playVideo();
+      }
+    }, 12000);
+
+    loadSmartHome(false);
+  </script>
+</body>
+</html>
