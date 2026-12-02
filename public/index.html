@@ -427,16 +427,19 @@
       font-size: 0.82rem;
       cursor: pointer;
     }
-    #yt-box {
+        #yt-box {
       position: fixed;
-      bottom: 3.45rem;
-      left: 0.75rem;
-      width: 2.3rem;
-      height: 2.3rem;
+      bottom: 8.2rem;
+      right: 0.75rem;
+      width: 7.5rem;
+      height: 4.2rem;
       z-index: 25;
-      border-radius: 0.3rem;
+      border-radius: 0.45rem;
       overflow: hidden;
+      opacity: 0.01;
       pointer-events: none;
+    }
+
     }
     .player {
       position: fixed;
@@ -1222,17 +1225,19 @@
         navigator.mediaSession.setActionHandler("nexttrack", playNext);
       }
       if (player && isReady) {
-        var v = Number(localStorage.getItem("player_volume") || "100");
-        if (v > 0 && player.unMute) {
-          player.unMute();
-          player.setVolume(v);
-        }
+        player.mute();
         player.loadVideoById(track.videoId);
         player.playVideo();
+        setTimeout(function() {
+          var v = Number(localStorage.getItem("player_volume") || "100");
+          if (player && player.unMute && v > 0) {
+            player.unMute();
+            player.setVolume(v);
+          }
+        }, 350);
       } else {
         pendingTrack = track;
       }
-    }
 
     function openTrackCollection(title, tracks, onBack) {
       var res = document.getElementById("results");
