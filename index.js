@@ -545,6 +545,118 @@ bot.command("start", async (ctx) => {
     }
   );
 });
+app.get("/api/artist-profile", async (req, res) => {
+  try {
+    const artistId = (req.query.id || "").trim();
+    const name = (req.query.name || "").trim();
+
+    let targetId = artistId;
+    if (!targetId && name) {
+      const found = await ytmusic.searchArtists(name).catch(() => new Array());
+      if (Array.isArray(found) && found.length > 0) {
+        targetId = found.at(0).artistId;
+      }
+    }
+
+    const [info, searchedAlbums, pl1, topSearch] = await Promise.all([
+      targetId ? ytmusic.getArtist(targetId).catch(() => null) : Promise.resolve(null),
+      name ? ytmusic.searchAlbums(name).catch(() => new Array()) : Promise.resolve(new Array()),
+      name ? ytmusic.searchPlaylists(name).catch(() => new Array()) : Promise.resolve(new Array()),
+      name ? ytmusic.searchSongs(name).catch(() => new Array()) : Promise.resolve(new Array())
+    ]);
+
+    const artistName = info?.name || name || "Исполнитель";
+    const qLow = name.toLowerCase();
+    const aLow = artistName.toLowerCase();
+
+    // Проверка, что автор трека/альбома — именно этот исполнитель, а не просто совпало название песни
+    const isSameArtist = (authorStr) => {
+      if (!authorStr) return false;
+      const low = authorStr.toLowerCase();
+      return (qLow && low.includes(qLow)) || (aLow && low.includes(aLow));
+    };
+
+    const thumbs = Array.isArray(info?.thumbnails) ? info.thumbnails : new Array();
+    const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
+
+    // 1. Популярные плейлисты с треками этого исполнителя
+    const seenPl = new Set();
+    const playlists = new Array();
+    for (const p of (Array.isArray(pl1) ? pl1 : new Array())) {
+      if (!p || !p.playlistId || seenPl.has(p.playlistId)) continue;
+      seenPl.add(p.playlistId);
+      const pThumbs = Array.isArray(p.thumbnails) ? p.thumbnails : new Array();
+      const pCover = pThumbs.length > 0 ? pThumbs[pThumbs.length - 1].url : bestThumb;
+      playlists.push({
+        playlistId: p.playlistId,
+        title: p.name || `Плейлист: ${artistName}`,
+        thumbnail: pCover
+      });
+      if (playlists.length >= 4) break;
+    }
+
+    // 2. Только официальные альбомы этого исполнителя (без левых авторов!)
+    const officialRaw = [
+      ...(Array.isArray(info?.albums) ? info.albums : new Array()),
+      ...(Array.isArray(info?.singles) ? info.singles : new Array())
+    ];
+    const extraRaw = (Array.isArray(searchedAlbums) ? searchedAlbums : new Array())
+      .filter((a) => isSameArtist(a?.artist?.name));
+
+    const seenAlb = new Set();
+    const albums = new Array();
+    for (const a of [...officialRaw, ...extraRaw]) {
+      if (!a || !a.albumId || seenAlb.has(a.albumId)) continue;
+      seenAlb.add(a.albumId);
+      const aThumbs = Array.isArray(a.thumbnails) ? a.thumbnails : new Array();
+      const aCover = aThumbs.length > 0 ? aThumbs[aThumbs.length - 1].url : bestThumb;
+      albums.push({
+        albumId: a.albumId,
+        title: a.name || "Альбом",
+        year: a.year || "",
+        thumbnail: aCover
+      });
+      if (albums.length >= 16) break;
+    }
+
+    // 3. Популярные треки: берём официальные topSongs или фильтруем поиск строго по полю "исполнитель"
+    let topSongs = formatSongs(info?.topSongs || new Array(), 12);
+    if (topSongs.length === 0) {
+      topSongs = formatSongs(topSearch, 30).filter((t) => isSameArtist(t.author)).slice(0, 12);
+    }
+
+    res.json({
+      artistId: targetId || "",
+      name: artistName,
+      description: info?.description || `Официальная страница исполнителя ${artistName}`,
+      thumbnail: bestThumb || (topSongs.length > 0 ? topSongs.at(0).thumbnail : ""),
+      playlists,
+      albums,
+      topSongs
+    });
+  } catch (error) {
+    res.status(500).json({ error: "Artist failed" });
+  }
+});
+
+// При открытии плейлиста на странице артиста оставляем треки именно этого исполнителя (если указан ?artist=)
+app.get("/api/playlist/:playlistId", async (req, res) => {
+  try {
+    const { playlistId } = req.params;
+    const artistFilter = (req.query.artist || "").trim().toLowerCase();
+    const videos = await ytmusic.getPlaylistVideos(playlistId);
+    let tracks = formatSongs(videos, 40);
+
+    if (artistFilter) {
+      const onlyArtist = tracks.filter((t) => (t.author || "").toLowerCase().includes(artistFilter));
+      if (onlyArtist.length > 0) tracks = onlyArtist;
+    }
+
+    res.json({ tracks: tracks.slice(0, 25) });
+  } catch (error) {
+    res.json({ tracks: new Array() });
+  }
+});
 
 bot.catch((err) => console.error("Ошибка бота:", err));
 
