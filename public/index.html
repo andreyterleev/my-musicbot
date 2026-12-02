@@ -1954,6 +1954,46 @@ showStatus("Не удалось загрузить страницу исполн
         } catch (e) { showStatus("Ошибка загрузки профиля"); }
       };
     })();
+    // Делаем карточки плейлистов и альбомов компактными, чтобы все помещались на экране
+    (function makePlaylistsCompact() {
+      var style = document.createElement("style");
+      style.innerHTML = [
+        ".auto-grid { gap: 0.45rem !important; margin-bottom: 0.6rem !important; }",
+        ".auto-card { min-height: 4.1rem !important; padding: 0.55rem 0.65rem !important; }",
+        ".auto-card:last-child:nth-child(odd) { min-height: 3.4rem !important; }",
+        ".auto-card-title { font-size: 0.82rem !important; }",
+        ".auto-card-sub { font-size: 0.65rem !important; margin-top: 0.15rem !important; }",
+        ".auto-card-img { width: 2.5rem !important; height: 2.5rem !important; }",
+        ".compact-pl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem; margin-bottom: 0.75rem; }",
+        ".compact-pl-card { display: flex; align-items: center; gap: 0.5rem; background: #181818; border-radius: 0.45rem; padding: 0.38rem; cursor: pointer; border: 1px solid #262626; overflow: hidden; }",
+        ".compact-pl-card:active { background: #262626; }",
+        ".compact-pl-card img { width: 2.6rem; height: 2.6rem; border-radius: 0.3rem; object-fit: cover; flex-shrink: 0; background: #282828; }",
+        ".compact-pl-title { font-size: 0.76rem; font-weight: 700; color: #fff; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }"
+      ].join("\n");
+      document.head.appendChild(style);
+
+      // Переопределяем отрисовку профиля артиста на компактные горизонтальные мини-карточки
+      var prevOpenProfile = window.openArtistProfile;
+      window.openArtistProfile = async function(artistId, artistName) {
+        await prevOpenProfile(artistId, artistName);
+        var resultsDiv = document.getElementById("results");
+        var grids = resultsDiv.querySelectorAll(".auto-grid");
+        grids.forEach(function(g) {
+          g.className = "compact-pl-grid";
+          Array.from(g.children).forEach(function(card) {
+            card.className = "compact-pl-card";
+            card.style.cssText = "";
+            var img = card.querySelector("img");
+            var title = card.querySelector("div");
+            if (img) img.style.cssText = "";
+            if (title) {
+              title.className = "compact-pl-title";
+              title.style.cssText = "";
+            }
+          });
+        });
+      };
+    })();
 
   </script>
 </body>
