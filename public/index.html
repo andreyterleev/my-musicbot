@@ -1498,6 +1498,36 @@ showStatus("Ошибка загрузки альбома");
 }
 };
 })();
+        // Делаем имя исполнителя кликабельным вообще везде (на мини-плеере, в полноэкранном плеере и на карточках)
+    (function makeAllArtistsClickable() {
+      var nowAuthorEl = document.getElementById("nowAuthor");
+      if (nowAuthorEl) {
+        nowAuthorEl.style.cursor = "pointer";
+        nowAuthorEl.style.textDecoration = "underline";
+        nowAuthorEl.style.textDecorationColor = "rgba(255,255,255,0.3)";
+        nowAuthorEl.onclick = function(e) {
+          e.stopPropagation();
+          if (currentTrack && currentTrack.author && currentTrack.author !== "Исполнитель") {
+            openArtistProfile("", currentTrack.author);
+          }
+        };
+      }
+
+      var fpAuthorEl = document.getElementById("fpAuthor");
+      if (fpAuthorEl) {
+        fpAuthorEl.style.cursor = "pointer";
+        fpAuthorEl.style.textDecoration = "underline";
+        fpAuthorEl.style.textDecorationColor = "rgba(255,255,255,0.3)";
+        fpAuthorEl.onclick = function(e) {
+          e.stopPropagation();
+          if (currentTrack && currentTrack.author && currentTrack.author !== "Исполнитель") {
+            closeFullPlayer();
+            openArtistProfile("", currentTrack.author);
+          }
+        };
+      }
+    })();
+
   </script>
 </body>
 </html>
