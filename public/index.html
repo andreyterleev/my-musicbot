@@ -1628,6 +1628,15 @@
         }
       } catch (err) {}
     });
+      var embedUrl = "https://" + ytHost + "/embed/" + track.videoId + "?autoplay=1&playsinline=1&controls=0&rel=0&enablejsapi=1";
+      ytBox.innerHTML = '<iframe id="ytFrame" src="' + embedUrl + '" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
+      var fr = document.getElementById("ytFrame");
+      fr.onload = function() {
+        try {
+          fr.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1 }), "*");
+        } catch (e) {}
+      };
+      startProgress();
 
   </script>
 </body>
