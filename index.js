@@ -500,6 +500,77 @@ app.get("/api/album/:albumId", async (req, res) => {
     res.json({ title: "Альбом", tracks: new Array() });
   }
 });
+app.get("/api/artist-profile", async (req, res) => {
+  try {
+    const artistId = (req.query.id || "").trim();
+    const name = (req.query.name || "").trim();
+
+    let targetId = artistId;
+    if (!targetId && name) {
+      const found = await ytmusic.searchArtists(name);
+      if (Array.isArray(found) && found.length > 0) {
+        targetId = found.at(0).artistId;
+      }
+    }
+
+    // Параллельно запрашиваем профиль артиста и поиск всех его альбомов
+    const [info, searchedAlbums] = await Promise.all([
+      targetId ? ytmusic.getArtist(targetId).catch(() => null) : Promise.resolve(null),
+      name ? ytmusic.searchAlbums(name).catch(() => new Array()) : Promise.resolve(new Array())
+    ]);
+
+    const artistName = info?.name || name || "Исполнитель";
+    const thumbs = Array.isArray(info?.thumbnails) ? info.thumbnails : new Array();
+    const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
+
+    let topSongs = formatSongs(info?.topSongs || new Array(), 10);
+    if (topSongs.length === 0 && artistName) {
+      const fallbackSongs = await ytmusic.searchSongs(`${artistName} лучшие треки`);
+      topSongs = formatSongs(fallbackSongs, 10);
+    }
+
+    // Объединяем альбомы из профиля + синглы + все найденные альбомы через searchAlbums
+    const combinedRaw = [
+      ...(Array.isArray(info?.albums) ? info.albums : new Array()),
+      ...(Array.isArray(info?.singles) ? info.singles : new Array()),
+      ...(Array.isArray(searchedAlbums) ? searchedAlbums : new Array())
+    ];
+
+    const seenAlbumIds = new Set();
+    const albums = new Array();
+
+    for (const a of combinedRaw) {
+      if (!a || !a.albumId || seenAlbumIds.has(a.albumId)) continue;
+      // Фильтруем, чтобы в альбомы не попадали чужие сборники без имени артиста
+      const aArtist = (a.artist?.name || "").toLowerCase();
+      if (aArtist && !aArtist.includes(artistName.toLowerCase()) && !artistName.toLowerCase().includes(aArtist)) {
+        continue;
+      }
+      seenAlbumIds.add(a.albumId);
+      const aThumbs = Array.isArray(a.thumbnails) ? a.thumbnails : new Array();
+      const aCover = aThumbs.length > 0 ? aThumbs[aThumbs.length - 1].url : bestThumb;
+      albums.push({
+        albumId: a.albumId,
+        title: a.name || "Альбом",
+        year: a.year || "",
+        thumbnail: aCover
+      });
+      if (albums.length >= 24) break;
+    }
+
+    res.json({
+      artistId: targetId || "",
+      name: artistName,
+      description: info?.description || `Официальная страница исполнителя ${artistName}`,
+      thumbnail: bestThumb,
+      topSongs,
+      albums
+    });
+  } catch (error) {
+    console.error("Ошибка профиля артиста:", error);
+    res.status(500).json({ error: "Artist failed" });
+  }
+});
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`Сервер Spotify 7.5 (Daily Rotation) запущен на порту ${PORT}`);
