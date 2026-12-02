@@ -1,6 +1,8 @@
 import express from "express";
 import { Bot } from "grammy";
 import YTMusic from "ytmusic-api";
+import { Innertube, UniversalCache } from "youtubei.js";
+import { Readable } from "stream";
 import path from "path";
 import zlib from "zlib";
 import { fileURLToPath } from "url";
@@ -15,7 +17,22 @@ const bot = new Bot(BOT_TOKEN);
 const app = express();
 
 const ytmusic = new YTMusic();
-await ytmusic.initialize();
+try {
+  await ytmusic.initialize();
+} catch (e) {
+  console.error("YTMusic init warning:", e.message);
+}
+let innertube = null;
+async function getInnertube() {
+  if (!innertube) {
+    innertube = await Innertube.create({
+      cache: new UniversalCache(false),
+      generate_session_locally: true
+    });
+  }
+  return innertube;
+}
+getInnertube().catch(() => {});
 
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -36,12 +53,16 @@ function createSolidPng(width, height, r, g, b) {
   const crcTable = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
     let c = n;
-    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    for (let k = 0; k < 8; k++) {
+      c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    }
     crcTable[n] = c;
   }
   function crc32(buf) {
     let crc = 0xffffffff;
-    for (let i = 0; i < buf.length; i++) crc = crcTable[(crc ^ buf.readUInt8(i)) & 0xff] ^ (crc >>> 8);
+    for (let i = 0; i < buf.length; i++) {
+      crc = crcTable[(crc ^ buf.readUInt8(i)) & 0xff] ^ (crc >>> 8);
+    }
     return (crc ^ 0xffffffff) >>> 0;
   }
   function chunk(type, data) {
@@ -66,9 +87,92 @@ function createSolidPng(width, height, r, g, b) {
 }
 
 const appIconPng = createSolidPng(512, 512, 29, 185, 84);
-app.get("/icon.png", (req, res) => { res.setHeader("Content-Type", "image/png"); res.send(appIconPng); });
-app.get("/health", (req, res) => { res.status(200).send("OK"); });
+app.get("/icon.png", (req, res) => {
+  res.setHeader("Content-Type", "image/png");
+  res.send(appIconPng);
+});
+app.get("/health", (req, res) => {
+  res.status(200).send("OK");
+});
+app.get("/api/stream/:videoId", async (req, res) => {
+  const { videoId } = req.params;
+  if (!videoId || !/^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+    return res.status(400).end();
+  }
 
+  try {
+    const yt = await getInnertube();
+    const clients = ["IOS", "ANDROID", "WEB"];
+    let audioUrl = null;
+    let mimeType = "audio/mp4";
+
+    for (const client of clients) {
+      try {
+        const info = await yt.getBasicInfo(videoId, client);
+        const format = info.chooseFormat({ type: "audio", quality: "best" });
+        if (format) {
+          const url = format.decipher(yt.session.player);
+          if (url) {
+            audioUrl = url;
+            mimeType = (format.mime_type || "audio/mp4").split(";").at(0);
+            break;
+          }
+        }
+      } catch (e) {}
+    }
+    if (!audioUrl) {
+      const pipedHosts = [
+        "https://kavin.rocks",
+        "https://tokhmi.xyz",
+        "https://piped.yt"
+      ];
+      for (const host of pipedHosts) {
+        try {
+          const pr = await fetch(`${host}/streams/${videoId}`);
+          if (pr.ok) {
+            const pd = await pr.json();
+            const list = pd.audioStreams || [];
+            const best = list.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0)).at(0);
+            if (best && best.url) {
+              audioUrl = best.url;
+              mimeType = best.mimeType || "audio/mp4";
+              break;
+            }
+          }
+        } catch (e) {}
+      }
+    }
+
+    if (!audioUrl) return res.status(404).end();
+    const headers = {
+      "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15"
+    };
+    if (req.headers.range) {
+      headers["Range"] = req.headers.range;
+    }
+
+    const upstream = await fetch(audioUrl, { headers });
+    if (!upstream.ok && upstream.status !== 206) {
+      return res.status(502).end();
+    }
+
+    res.status(upstream.status);
+    res.setHeader("Content-Type", upstream.headers.get("content-type") || mimeType);
+    res.setHeader("Accept-Ranges", "bytes");
+    const cLen = upstream.headers.get("content-length");
+    const cRange = upstream.headers.get("content-range");
+    if (cLen) res.setHeader("Content-Length", cLen);
+    if (cRange) res.setHeader("Content-Range", cRange);
+
+    if (upstream.body) {
+      Readable.fromWeb(upstream.body).pipe(res);
+    } else {
+      res.end();
+    }
+  } catch (err) {
+    if (!res.headersSent) res.status(500).end();
+  }
+});
 function isRemixOrGarbage(titleStr) {
   const low = (titleStr || "").toLowerCase();
   const bad = [
@@ -95,12 +199,13 @@ function extractAuthors(song, fallbackArtist = "Исполнитель") {
   if (featMatch && featMatch[1]) {
     featMatch[1].split(/[,&]/).forEach((part) => {
       const clean = part.trim();
-      if (clean && !names.some((n) => n.toLowerCase() === clean.toLowerCase())) names.push(clean);
+      if (clean && !names.some((n) => n.toLowerCase() === clean.toLowerCase())) {
+        names.push(clean);
+      }
     });
   }
   return names.length > 0 ? names.join(", ") : fallbackArtist;
 }
-
 function formatSongs(songs, limit = 15) {
   const list = Array.isArray(songs) ? songs : new Array();
   const seenIds = new Set();
@@ -139,24 +244,29 @@ function shuffleArray(arr) {
   }
   return copy;
 }
-
 async function buildArtistMix(queries, totalLimit = 15) {
   const results = await Promise.all(
     queries.map(async (q) => {
       try {
         const s = await ytmusic.searchSongs(q);
         return formatSongs(s, 6);
-      } catch (e) { return new Array(); }
+      } catch (e) {
+        return new Array();
+      }
     })
   );
   const merged = shuffleArray(results.flat());
   const unique = new Array();
   const seen = new Set();
   for (const t of merged) {
-    if (!seen.has(t.videoId)) { seen.add(t.videoId); unique.push(t); }
+    if (!seen.has(t.videoId)) {
+      seen.add(t.videoId);
+      unique.push(t);
+    }
   }
   return unique.slice(0, totalLimit);
 }
+
 app.get("/api/artist-search", async (req, res) => {
   try {
     const query = (req.query.q || "").trim();
@@ -170,9 +280,10 @@ app.get("/api/artist-search", async (req, res) => {
       name: top.name || query,
       thumbnail: thumbs.length > 0 ? thumbs[thumbs.length - 1].url : ""
     });
-  } catch (e) { res.json(null); }
+  } catch (e) {
+    res.json(null);
+  }
 });
-
 app.get("/api/artist-profile", async (req, res) => {
   try {
     const artistId = (req.query.id || "").trim();
@@ -230,7 +341,10 @@ app.get("/api/artist-profile", async (req, res) => {
       const cleanSearch = formatSongs(topSearch, 40).filter((t) => isExactArtist(t.author));
       const seenIds = new Set(topSongs.map((t) => t.videoId));
       for (const s of cleanSearch) {
-        if (!seenIds.has(s.videoId)) { seenIds.add(s.videoId); topSongs.push(s); }
+        if (!seenIds.has(s.videoId)) {
+          seenIds.add(s.videoId);
+          topSongs.push(s);
+        }
         if (topSongs.length >= 15) break;
       }
     }
@@ -243,9 +357,10 @@ app.get("/api/artist-profile", async (req, res) => {
       albums,
       topSongs
     });
-  } catch (error) { res.status(500).json({ error: "Artist failed" }); }
+  } catch (error) {
+    res.status(500).json({ error: "Artist failed" });
+  }
 });
-
 app.get("/api/album/:albumId", async (req, res) => {
   try {
     const albumData = await ytmusic.getAlbum(req.params.albumId);
@@ -265,7 +380,9 @@ app.get("/api/album/:albumId", async (req, res) => {
         };
       });
     res.json({ title: albumData.name || "Альбом", tracks });
-  } catch (e) { res.json({ title: "Альбом", tracks: new Array() }); }
+  } catch (e) {
+    res.json({ title: "Альбом", tracks: new Array() });
+  }
 });
 
 app.get("/api/search", async (req, res) => {
@@ -274,7 +391,9 @@ app.get("/api/search", async (req, res) => {
     if (!query) return res.json(new Array());
     const songs = await ytmusic.searchSongs(query);
     res.json(formatSongs(songs, 18));
-  } catch (e) { res.status(500).json({ error: "Search failed" }); }
+  } catch (e) {
+    res.status(500).json({ error: "Search failed" });
+  }
 });
 
 app.get("/api/home", async (req, res) => {
@@ -282,7 +401,9 @@ app.get("/api/home", async (req, res) => {
     const pool = ["Тёмный принц", "Kai Angel", "9mice", "Friendly Thug 52 Ngg", "Big Baby Tape", "Toxi$", "Aarne", "Bushido Zho", "Heronwater"];
     const tracks = await buildArtistMix(shuffleArray(pool).slice(0, 5).map((a) => `${a} треки`), 15);
     res.json(tracks);
-  } catch (e) { res.status(500).json({ error: "Home failed" }); }
+  } catch (e) {
+    res.status(500).json({ error: "Home failed" });
+  }
 });
 
 app.get("/api/mood-playlists", async (req, res) => {
@@ -314,7 +435,9 @@ app.get("/api/mood-playlists", async (req, res) => {
       { id: "p4", title: "Драйв и Энергия", cover: energyTracks.at(0)?.thumbnail || "", tracks: energyTracks },
       { id: "p5", title: "Ночной Чилл", cover: chillTracks.at(0)?.thumbnail || "", tracks: chillTracks }
     ]);
-  } catch (e) { res.json(new Array()); }
+  } catch (e) {
+    res.json(new Array());
+  }
 });
 
 app.get("/api/upnext/:videoId", async (req, res) => {
@@ -344,12 +467,16 @@ app.get("/api/upnext/:videoId", async (req, res) => {
       try {
         const vibeSongs = await ytmusic.searchSongs(`${artist} ${title} похожие треки`);
         formatSongs(vibeSongs, 12).forEach((v) => {
-          if (v.videoId !== videoId && !combined.some((c) => c.videoId === v.videoId)) combined.push(v);
+          if (v.videoId !== videoId && !combined.some((c) => c.videoId === v.videoId)) {
+            combined.push(v);
+          }
         });
       } catch (e) {}
     }
     res.json(shuffleArray(combined).slice(0, 12));
-  } catch (e) { res.json(new Array()); }
+  } catch (e) {
+    res.json(new Array());
+  }
 });
 
 app.get("/api/lyrics/:videoId", async (req, res) => {
@@ -358,7 +485,9 @@ app.get("/api/lyrics/:videoId", async (req, res) => {
     if (Array.isArray(lyrics) && lyrics.length > 0) res.json({ lyrics: lyrics.join("\n") });
     else if (typeof lyrics === "string" && lyrics.trim()) res.json({ lyrics });
     else res.json({ lyrics: "Текст для этого трека пока не добавлен." });
-  } catch (e) { res.json({ lyrics: "Не удалось загрузить текст песни." }); }
+  } catch (e) {
+    res.json({ lyrics: "Не удалось загрузить текст песни." });
+  }
 });
 
 bot.command("start", async (ctx) => {
@@ -370,5 +499,7 @@ bot.command("start", async (ctx) => {
 });
 
 bot.catch((err) => console.error("Ошибка бота:", err));
-app.listen(PORT, "0.0.0.0", () => console.log(`Сервер Spotify 9.0 (Clean Originals + Queue + Sleep Timer) на порту ${PORT}`));
-bot.start();
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`Сервер Spotify 10.0 (Pure Audio Stream) на порту ${PORT}`);
+  bot.start();
+});
