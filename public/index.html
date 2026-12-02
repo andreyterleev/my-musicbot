@@ -1760,6 +1760,201 @@ showStatus("Не удалось загрузить страницу исполн
 }
 };
 })();
+        (function setupMultiArtistAndPlaylists() {
+      function renderClickableAuthors(containerEl, authorStr, onBeforeOpen) {
+        if (!containerEl) return;
+        containerEl.innerHTML = "";
+        var parts = (authorStr || "Исполнитель").split(",");
+        parts.forEach(function(part, i) {
+          var name = part.trim();
+          if (!name) return;
+          var span = document.createElement("span");
+          span.className = "artist-link";
+          span.style.cursor = "pointer";
+          span.innerText = name;
+          span.onclick = function(e) {
+            e.stopPropagation();
+            if (name !== "Исполнитель") {
+              if (onBeforeOpen) onBeforeOpen();
+              openArtistProfile("", name);
+            }
+          };
+          containerEl.appendChild(span);
+          if (i < parts.length - 1) containerEl.appendChild(document.createTextNode(", "));
+        });
+      }
+
+      var origRenderTracks = window.renderTracks;
+      window.renderTracks = function(tracks, container, forceSequential) {
+        origRenderTracks(tracks, container, forceSequential);
+        var target = container || document.getElementById("results");
+        var rows = target.querySelectorAll(".track");
+        rows.forEach(function(row, idx) {
+          var t = (tracks || new Array()).at(idx);
+          var authorEl = row.querySelector(".track-author");
+          if (t && authorEl) {
+            renderClickableAuthors(authorEl, t.author);
+            if (t.timestamp) authorEl.appendChild(document.createTextNode(" • " + t.timestamp));
+          }
+        });
+      };
+
+      var origStartPlayback = window.startPlayback;
+      window.startPlayback = function(track) {
+        origStartPlayback(track);
+        setTimeout(function() {
+          if (currentTrack) {
+            renderClickableAuthors(document.getElementById("nowAuthor"), currentTrack.author);
+            renderClickableAuthors(document.getElementById("fpAuthor"), currentTrack.author, closeFullPlayer);
+          }
+        }, 600);
+      };
+      window.openArtistCuratedPlaylist = async function(playlistId, playlistTitle, profile) {
+        var resultsDiv = document.getElementById("results");
+        showStatus("Загрузка плейлиста...");
+        try {
+          var res = await fetch("/api/playlist/" + encodeURIComponent(playlistId));
+          var data = await res.json();
+          resultsDiv.innerHTML = "";
+
+          var header = document.createElement("div");
+          header.className = "pl-view-header";
+
+          var backBtn = document.createElement("button");
+          backBtn.className = "back-btn";
+          backBtn.innerText = "К артисту";
+          backBtn.onclick = function() { openArtistProfile(profile.artistId, profile.name); };
+
+          var titleSpan = document.createElement("div");
+          titleSpan.style.cssText = "font-weight:700;font-size:0.9rem;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+          titleSpan.innerText = playlistTitle;
+
+          var playAll = document.createElement("button");
+          playAll.className = "play-all-btn";
+          playAll.innerHTML = ICON_PLAY_SM;
+          playAll.onclick = function() {
+            if (data.tracks && data.tracks.length > 0) selectFromList(data.tracks, 0, true);
+          };
+
+          header.appendChild(backBtn);
+          header.appendChild(titleSpan);
+          header.appendChild(playAll);
+          resultsDiv.appendChild(header);
+
+          var listBox = document.createElement("div");
+          resultsDiv.appendChild(listBox);
+          renderTracks(data.tracks || new Array(), listBox, true);
+        } catch (e) { showStatus("Ошибка загрузки плейлиста"); }
+      };
+
+      window.openArtistProfile = async function(artistId, artistName) {
+        var resultsDiv = document.getElementById("results");
+        document.getElementById("searchContainer").style.display = "none";
+        document.getElementById("playlistBar").style.display = "none";
+        document.getElementById("pageTitle").innerText = artistName || "Исполнитель";
+        showStatus("Загрузка профиля...");
+
+        try {
+          var url = "/api/artist-profile?id=" + encodeURIComponent(artistId || "") + "&name=" + encodeURIComponent(artistName || "");
+          var res = await fetch(url);
+          var profile = await res.json();
+          resultsDiv.innerHTML = "";
+
+          var backRow = document.createElement("div");
+          backRow.style.marginBottom = "0.8rem";
+          var backBtn = document.createElement("button");
+          backBtn.className = "back-btn";
+          backBtn.innerText = "Назад";
+          backBtn.onclick = function() {
+            if (currentTab === "search") {
+              document.getElementById("searchContainer").style.display = "block";
+              document.getElementById("pageTitle").innerText = "Поиск";
+              performSearch(document.getElementById("searchInput").value);
+            } else {
+              document.getElementById("pageTitle").innerText = "Главная";
+              loadSmartHome(false);
+            }
+          };
+          backRow.appendChild(backBtn);
+          resultsDiv.appendChild(backRow);
+
+          var hero = document.createElement("div");
+          hero.style.cssText = "display:flex;flex-direction:column;align-items:center;text-align:center;background:linear-gradient(180deg, #242424 0%, #161616 100%);padding:1.2rem 1rem;border-radius:0.75rem;margin-bottom:1rem;border:1px solid #2a2a2a;";
+          if (profile.thumbnail) {
+            var avatar = document.createElement("img");
+            avatar.src = profile.thumbnail;
+            avatar.style.cssText = "width:6.8rem;height:6.8rem;border-radius:50%;object-fit:cover;margin-bottom:0.75rem;";
+            hero.appendChild(avatar);
+          }
+          var hName = document.createElement("div");
+          hName.style.cssText = "font-size:1.35rem;font-weight:800;color:#fff;";
+          hName.innerText = profile.name;
+          hero.appendChild(hName);
+          resultsDiv.appendChild(hero);
+
+          if (profile.playlists && profile.playlists.length > 0) {
+            var hPl = document.createElement("div");
+            hPl.className = "section-title";
+            hPl.innerText = "Популярные плейлисты";
+            resultsDiv.appendChild(hPl);
+
+            var plGrid = document.createElement("div");
+            plGrid.className = "auto-grid";
+            profile.playlists.forEach(function(pl) {
+              var card = document.createElement("div");
+              card.style.cssText = "background:#181818;border-radius:0.55rem;padding:0.55rem;cursor:pointer;border:1px solid #262626;";
+              card.onclick = function() { openArtistCuratedPlaylist(pl.playlistId, pl.title, profile); };
+              var pImg = document.createElement("img");
+              pImg.src = pl.thumbnail || "";
+              pImg.style.cssText = "width:100%;aspect-ratio:1/1;border-radius:0.4rem;object-fit:cover;margin-bottom:0.45rem;";
+              var pTitle = document.createElement("div");
+              pTitle.style.cssText = "font-size:0.84rem;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+              pTitle.innerText = pl.title;
+              card.appendChild(pImg);
+              card.appendChild(pTitle);
+              plGrid.appendChild(card);
+            });
+            resultsDiv.appendChild(plGrid);
+          }
+
+          if (profile.albums && profile.albums.length > 0) {
+            var hAlb = document.createElement("div");
+            hAlb.className = "section-title";
+            hAlb.innerText = "Альбомы и релизы";
+            resultsDiv.appendChild(hAlb);
+
+            var albGrid = document.createElement("div");
+            albGrid.className = "auto-grid";
+            profile.albums.forEach(function(alb) {
+              var card = document.createElement("div");
+              card.style.cssText = "background:#181818;border-radius:0.55rem;padding:0.55rem;cursor:pointer;border:1px solid #262626;";
+              card.onclick = function() { openArtistAlbum(alb.albumId, alb.title, profile); };
+              var aImg = document.createElement("img");
+              aImg.src = alb.thumbnail || "";
+              aImg.style.cssText = "width:100%;aspect-ratio:1/1;border-radius:0.4rem;object-fit:cover;margin-bottom:0.45rem;";
+              var aTitle = document.createElement("div");
+              aTitle.style.cssText = "font-size:0.84rem;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+              aTitle.innerText = alb.title;
+              card.appendChild(aImg);
+              card.appendChild(aTitle);
+              albGrid.appendChild(card);
+            });
+            resultsDiv.appendChild(albGrid);
+          }
+
+          if (profile.topSongs && profile.topSongs.length > 0) {
+            var hTop = document.createElement("div");
+            hTop.className = "section-title";
+            hTop.innerText = "Популярные треки";
+            resultsDiv.appendChild(hTop);
+            var topBox = document.createElement("div");
+            resultsDiv.appendChild(topBox);
+            renderTracks(profile.topSongs, topBox, true);
+          }
+        } catch (e) { showStatus("Ошибка загрузки профиля"); }
+      };
+    })();
+
   </script>
 </body>
 </html>
