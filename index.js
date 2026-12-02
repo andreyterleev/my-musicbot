@@ -376,6 +376,130 @@ bot.command("start", async (ctx) => {
 });
 
 bot.catch((err) => console.error("Ошибка бота:", err));
+// 1. Поиск самого исполнителя (для карточки вверху поиска)
+app.get("/api/artist-search", async (req, res) => {
+  try {
+    const query = (req.query.q || "").trim();
+    if (!query) return res.json(null);
+
+    const artists = await ytmusic.searchArtists(query);
+    const list = Array.isArray(artists) ? artists : new Array();
+    const top = list.length > 0 ? list.at(0) : null;
+
+    if (!top || !top.artistId) return res.json(null);
+
+    const thumbs = Array.isArray(top.thumbnails) ? top.thumbnails : new Array();
+    const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
+
+    res.json({
+      artistId: top.artistId,
+      name: top.name || query,
+      thumbnail: bestThumb
+    });
+  } catch (error) {
+    res.json(null);
+  }
+});
+
+// 2. Полный профиль исполнителя: фото, описание, топ-треки и все альбомы/плейлисты
+app.get("/api/artist-profile", async (req, res) => {
+  try {
+    const artistId = (req.query.id || "").trim();
+    const name = (req.query.name || "").trim();
+
+    let targetId = artistId;
+    if (!targetId && name) {
+      const found = await ytmusic.searchArtists(name);
+      if (Array.isArray(found) && found.length > 0) {
+        targetId = found.at(0).artistId;
+      }
+    }
+
+    if (!targetId) {
+      const fallbackSongs = await ytmusic.searchSongs(name);
+      return res.json({
+        name: name || "Исполнитель",
+        description: "Популярные треки исполнителя",
+        thumbnail: "",
+        topSongs: formatSongs(fallbackSongs, 10),
+        albums: new Array()
+      });
+    }
+
+    const info = await ytmusic.getArtist(targetId);
+    const thumbs = Array.isArray(info.thumbnails) ? info.thumbnails : new Array();
+    const bestThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
+
+    const topSongs = formatSongs(info.topSongs || new Array(), 10);
+
+    // Собираем все альбомы и синглы исполнителя
+    const rawAlbums = [
+      ...(Array.isArray(info.albums) ? info.albums : new Array()),
+      ...(Array.isArray(info.singles) ? info.singles : new Array())
+    ];
+
+    const albums = rawAlbums
+      .filter((a) => a && a.albumId)
+      .slice(0, 12)
+      .map((a) => {
+        const aThumbs = Array.isArray(a.thumbnails) ? a.thumbnails : new Array();
+        const aCover = aThumbs.length > 0 ? aThumbs[aThumbs.length - 1].url : bestThumb;
+        return {
+          albumId: a.albumId,
+          playlistId: a.playlistId || "",
+          title: a.name || "Альбом",
+          year: a.year || "",
+          thumbnail: aCover
+        };
+      });
+
+    res.json({
+      artistId: targetId,
+      name: info.name || name,
+      description: info.description || `Официальная страница исполнителя ${info.name || name}`,
+      thumbnail: bestThumb,
+      topSongs,
+      albums
+    });
+  } catch (error) {
+    console.error("Ошибка профиля артиста:", error);
+    res.status(500).json({ error: "Artist failed" });
+  }
+});
+
+// 3. Загрузка треков конкретного альбома/плейлиста исполнителя
+app.get("/api/album/:albumId", async (req, res) => {
+  try {
+    const { albumId } = req.params;
+    const albumData = await ytmusic.getAlbum(albumId);
+    const thumbs = Array.isArray(albumData.thumbnails) ? albumData.thumbnails : new Array();
+    const cover = thumbs.length > 0 ? thumbs[thumbs.length - 1].url : "";
+
+    const rawSongs = Array.isArray(albumData.songs) ? albumData.songs : new Array();
+    const tracks = rawSongs
+      .filter((s) => s && s.videoId)
+      .map((s) => {
+        const mins = Math.floor((s.duration || 0) / 60);
+        const secs = String((s.duration || 0) % 60).padStart(2, "0");
+        return {
+          videoId: s.videoId,
+          title: s.name || s.title,
+          author: s.artist?.name || albumData.artist?.name || "Исполнитель",
+          timestamp: s.duration ? `${mins}:${secs}` : "",
+          thumbnail: cover
+        };
+      });
+
+    res.json({
+      title: albumData.name || "Альбом",
+      artist: albumData.artist?.name || "",
+      cover,
+      tracks
+    });
+  } catch (error) {
+    res.json({ title: "Альбом", tracks: new Array() });
+  }
+});
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`Сервер Spotify 7.5 (Daily Rotation) запущен на порту ${PORT}`);
