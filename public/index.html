@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>My Spotify</title>
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#1DB954" />
@@ -16,24 +16,29 @@
       s.src = "https://" + h + "/js/telegram-web-app.js";
       document.head.appendChild(s);
     })();
+    function syncViewportScale() {
+      var w = Math.min(window.innerWidth || 390, screen.width || 390);
+      var fs = w >= 900 ? 24 : Math.max(16, Math.min(22, w / 20.5));
+      document.documentElement.style.fontSize = fs + "px";
+    }
+    syncViewportScale();
+    window.addEventListener("resize", syncViewportScale);
   </script>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html {
-      font-size: clamp(15.5px, 4.45vw, 21px);
-      background: #121212;
-    }
-    @media (min-width: 768px) {
-      html { font-size: clamp(22px, 2.2vw, 28px); }
-    }
+    html { font-size: 18px; background: #121212; }
     body {
       background: linear-gradient(180deg, #1b2820 0%, #121212 24%, #121212 100%);
       color: #fff;
       font-family: -apple-system, BlinkMacSystemFont, sans-serif;
       padding: calc(0.85rem + env(safe-area-inset-top)) 0.85rem calc(11.5rem + env(safe-area-inset-bottom)) 0.85rem;
       margin: 0 auto;
-      max-width: 34rem;
+      width: 100%;
+      max-width: 100%;
       min-height: 100dvh;
+    }
+    @media (min-width: 900px) {
+      body, .player, .bottom-nav { max-width: 34rem; }
     }
     svg { display: block; flex-shrink: 0; }
     h2 {
@@ -455,7 +460,8 @@
       bottom: calc(3.15rem + env(safe-area-inset-bottom));
       left: 0;
       right: 0;
-      max-width: 34rem;
+      width: 100%;
+      max-width: 100%;
       margin: 0 auto;
       background: rgba(24, 24, 24, 0.88);
       backdrop-filter: blur(12px);
@@ -503,7 +509,8 @@
       bottom: 0;
       left: 0;
       right: 0;
-      max-width: 34rem;
+      width: 100%;
+      max-width: 100%;
       margin: 0 auto;
       height: calc(3.15rem + env(safe-area-inset-bottom));
       padding-bottom: env(safe-area-inset-bottom);
@@ -788,14 +795,31 @@
       }
     }
 
-    document.addEventListener("visibilitychange", function() {
-      if (document.hidden && currentTrack && isPlaying && !userPaused) {
-        keepMediaSessionAlive();
-        setTimeout(function() {
-          sendYtCmd("playVideo");
-          applySavedVolume();
-        }, 250);
+    var lockKeepTimer = null;
+    function enforceBackgroundPlay() {
+      if (!currentTrack || userPaused) return;
+      isPlaying = true;
+      keepMediaSessionAlive();
+      if ("mediaSession" in navigator) {
+        try { navigator.mediaSession.playbackState = "playing"; } catch (e) {}
       }
+      clearInterval(lockKeepTimer);
+      var tries = 0;
+      lockKeepTimer = setInterval(function() {
+        tries++;
+        if (userPaused || tries > 10) {
+          clearInterval(lockKeepTimer);
+          return;
+        }
+        sendYtCmd("playVideo");
+        applySavedVolume();
+      }, 350);
+    }
+
+    document.addEventListener("visibilitychange", enforceBackgroundPlay);
+    window.addEventListener("pagehide", enforceBackgroundPlay);
+    window.addEventListener("blur", function() {
+      if (document.hidden) enforceBackgroundPlay();
     });
 
     function handleTrackEnd() {
@@ -829,10 +853,13 @@
           } else if (msg.info.playerState === 1) {
             isPlaying = true;
             applySavedVolume();
+          } else if (msg.info.playerState === 2 && !userPaused) {
+            sendYtCmd("playVideo");
           }
         }
-        if (msg.event === "onStateChange" && msg.info === 0) {
-          handleTrackEnd();
+        if (msg.event === "onStateChange") {
+          if (msg.info === 0) handleTrackEnd();
+          if (msg.info === 2 && !userPaused) sendYtCmd("playVideo");
         }
         if (msg.event === "onError") {
           handleTrackEnd();
